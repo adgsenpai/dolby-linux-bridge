@@ -25,7 +25,9 @@ static int32_t command(handle h, uint32_t code, uint32_t size, void *data,
     return 0;
 }
 static int32_t process(handle h, buffer *in, buffer *out) {
-    if (!h || !in || !out || in->frames != out->frames) return -22;
+    if (!h || !in || !out || in->frames != out->frames ||
+        in->frames > SIZE_MAX / (2 * sizeof(float)) ||
+        (in->frames && (!in->samples || !out->samples))) return -22;
     if (!((struct instance *)h)->enabled) return -61;
     for (size_t i=0;i<in->frames*2;i++) out->samples[i]=in->samples[i]*0.5f;
     return 0;
@@ -33,6 +35,7 @@ static int32_t process(handle h, buffer *in, buffer *out) {
 static struct iface api={process,command};
 static int32_t create(const void *uuid,int32_t session,int32_t io,handle *out) {
     (void)uuid;(void)session;(void)io;
+    if (!out) return -22;
     *out=calloc(1,sizeof(struct instance));
     if (!*out) return -12;
     **out=&api; return 0;

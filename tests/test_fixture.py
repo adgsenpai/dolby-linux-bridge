@@ -34,6 +34,7 @@ class FixtureTest(unittest.TestCase):
             handle = Handle()
             uuid = (c.c_ubyte * 16)()
             self.assertEqual(api.create(uuid, 0, 0, c.byref(handle)), 0)
+            self.assertEqual(api.create(uuid, 0, 0, None), -22)
             try:
                 process = Process(c.cast(handle[0], c.POINTER(c.c_void_p))[0])
                 command = Command(c.cast(handle[0], c.POINTER(c.c_void_p))[1])
@@ -51,6 +52,14 @@ class FixtureTest(unittest.TestCase):
                 self.assertEqual(process(handle, c.byref(Buffer(2, samples)),
                                          c.byref(Buffer(2, output))), 0)
                 self.assertEqual(list(output), [.5, -.5, .25, -.25])
+                for invalid in (Buffer(2, None), Buffer(1, samples)):
+                    self.assertEqual(process(handle, c.byref(invalid),
+                                             c.byref(Buffer(2, output))), -22)
+                huge = c.c_size_t(-1).value
+                self.assertEqual(process(handle, c.byref(Buffer(huge, samples)),
+                                         c.byref(Buffer(huge, output))), -22)
+                self.assertEqual(process(handle, c.byref(Buffer(0, None)),
+                                         c.byref(Buffer(0, None))), 0)
                 self.assertEqual(send(4), 0)
                 self.assertEqual(process(handle, c.byref(Buffer(2, samples)),
                                          c.byref(Buffer(2, output))), -61)

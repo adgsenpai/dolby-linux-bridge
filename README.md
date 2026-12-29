@@ -36,3 +36,8 @@ get_descriptor (8 bytes plus five pointers). This is only a structural hint,
 not validation of tag, version, callbacks or loadability. Direct libc dependency
 names are runtime hints, not proof of Android or glibc compatibility.
 Reference: https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h
+
+The native fixture rejects null sample pointers for nonempty buffers, mismatched
+frame counts, overflowing stereo float byte counts and null creation output
+pointers. Zero-frame calls are allowed while enabled. These checks cannot prove
+that caller-owned buffers actually have sufficient allocated capacity.
