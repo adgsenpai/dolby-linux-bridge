@@ -3,16 +3,37 @@
 #include <stdlib.h>
 typedef struct { size_t frames; float *samples; } buffer;
 typedef struct iface **handle;
-struct iface { int32_t (*process)(handle, buffer *, buffer *); };
+struct iface {
+    int32_t (*process)(handle, buffer *, buffer *);
+    int32_t (*command)(handle, uint32_t, uint32_t, void *, uint32_t *, void *);
+};
+struct instance { struct iface *api; int initialized, enabled; };
+static int32_t command(handle h, uint32_t code, uint32_t size, void *data,
+                       uint32_t *reply_size, void *reply) {
+    (void)data;
+    if (!h || size || !reply_size || *reply_size < sizeof(int32_t) || !reply) return -22;
+    struct instance *i=(struct instance *)h;
+    int32_t status=0;
+    switch(code) {
+        case 0: i->initialized=1; i->enabled=0; break;
+        case 3: if (!i->initialized) status=-22; else i->enabled=1; break;
+        case 4: i->enabled=0; break;
+        default: return -22;
+    }
+    *(int32_t *)reply=status;
+    *reply_size=sizeof(status);
+    return 0;
+}
 static int32_t process(handle h, buffer *in, buffer *out) {
     if (!h || !in || !out || in->frames != out->frames) return -22;
+    if (!((struct instance *)h)->enabled) return -61;
     for (size_t i=0;i<in->frames*2;i++) out->samples[i]=in->samples[i]*0.5f;
     return 0;
 }
-static struct iface api={process};
+static struct iface api={process,command};
 static int32_t create(const void *uuid,int32_t session,int32_t io,handle *out) {
     (void)uuid;(void)session;(void)io;
-    *out=malloc(sizeof **out);
+    *out=calloc(1,sizeof(struct instance));
     if (!*out) return -12;
     **out=&api; return 0;
 }

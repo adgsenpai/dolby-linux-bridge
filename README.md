@@ -23,3 +23,8 @@ The gain fixture exercises the legacy AELI library prefix and process callback
 on the host architecture. It is intentionally incomplete: no descriptor,
 configuration commands, Android runtime, or Dolby processing. Never load
 untrusted libraries with this test. Reference: https://android.googlesource.com/platform/hardware/libhardware/+/refs/heads/main/include_all/hardware/audio_effect.h
+
+The fixture now checks INIT, ENABLE and DISABLE command handling, including
+enable-before-init rejection and processing-after-disable rejection. This
+models a subset of the legacy lifecycle only; SET_CONFIG, descriptors,
+vendor commands and Android runtime execution remain unimplemented.
