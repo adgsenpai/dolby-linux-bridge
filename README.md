@@ -17,3 +17,9 @@ References:
 - https://github.com/libhybris/libhybris
 - https://android.googlesource.com/platform/hardware/libhardware/
 - https://android.googlesource.com/platform/frameworks/av/
+
+## Synthetic PCM smoke test
+The gain fixture exercises the legacy AELI library prefix and process callback
+on the host architecture. It is intentionally incomplete: no descriptor,
+configuration commands, Android runtime, or Dolby processing. Never load
+untrusted libraries with this test. Reference: https://android.googlesource.com/platform/hardware/libhardware/+/refs/heads/main/include_all/hardware/audio_effect.h
