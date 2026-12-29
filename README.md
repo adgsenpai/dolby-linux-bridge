@@ -28,3 +28,11 @@ The fixture now checks INIT, ENABLE and DISABLE command handling, including
 enable-before-init rejection and processing-after-disable rejection. This
 models a subset of the legacy lifecycle only; SET_CONFIG, descriptors,
 vendor commands and Android runtime execution remain unimplemented.
+
+### Static export triage
+The probe now distinguishes exported data objects from functions and reports
+whether the symbol size could accommodate the legacy library prefix through
+get_descriptor (8 bytes plus five pointers). This is only a structural hint,
+not validation of tag, version, callbacks or loadability. Direct libc dependency
+names are runtime hints, not proof of Android or glibc compatibility.
+Reference: https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h
