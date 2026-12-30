@@ -15,5 +15,6 @@ __pycache__/
 dax-default.xml
 linker64
 worker
+worker-256
 qemu-aarch64
 /galaxy/

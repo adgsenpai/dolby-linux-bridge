@@ -1,11 +1,12 @@
 from pathlib import Path
+import struct
 import shutil
 import subprocess as sp
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from bridge import audio, desktop, galaxy, sink
+from bridge import audio, deps, desktop, galaxy, hrtf, sink
 from tools import setup_galaxy
 
 
@@ -56,6 +57,68 @@ class DesktopTests(unittest.TestCase):
         props = sink.config(None, "hdmi", "dynamic")["context.modules"][-1]["args"]
         self.assertEqual(props["audio.rate"], 48000)
         self.assertTrue(props["playback.props"]["node.dont-fallback"])
+
+    def test_keep_front_stage_and_fold_bass(self):
+        graph = sink.galaxy_graph(filters=Path("/ir"))
+        self.assertEqual(graph["inputs"][:4], ["sumL:In 1", "sumR:In 1", "dax:FC", "bass:In"])
+        self.assertEqual(graph["inputs"][4:], [f"{ch}:In" for ch in list(audio.BUS)[4:]])
+        responses = [n for n in graph["nodes"] if n["label"] == "convolver"]
+        self.assertEqual(len(responses), 16)
+        self.assertEqual(len({n["config"]["filename"] for n in responses}), 16)
+        self.assertEqual(sum(link["output"] == "bass:Out" for link in graph["links"]), 2)
+        destinations = graph["inputs"] + [link["input"] for link in graph["links"]]
+        self.assertEqual(len(destinations), len(set(destinations)))
+
+    def test_ir_wave(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ir.wav"
+            hrtf.write_ir(path, [0.5, -0.5], 2/48000)
+            raw = path.read_bytes()
+            self.assertEqual(struct.unpack("<I", raw[4:8])[0], len(raw)-8)
+            self.assertEqual(struct.unpack("<4f", raw[-16:]), (0, 0, 0.5, -0.5))
+            for values, delay in (([float("nan")], 0), ([1], -1), ([0], 2)):
+                with self.assertRaises(ValueError):
+                    hrtf.write_ir(path, values, delay)
+
+    @unittest.skipUnless(deps.SOFA.is_file(), "needs libmysofa data")
+    def test_real_ear_filters(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = hrtf.prepare(deps.SOFA, folder)
+            self.assertEqual(len(list(path.glob("*.wav"))), 16)
+            top_left = (path/"TFLL.wav").read_bytes()
+            self.assertNotEqual(top_left, (path/"TFLR.wav").read_bytes())
+            self.assertNotEqual(top_left, (path/"TBLL.wav").read_bytes())
+
+    def test_transport_pair(self):
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base)
+            (root/"worker-256").touch()
+            self.assertEqual(galaxy.live_frames(root), 480)
+            self.assertEqual(galaxy.host(root), root/"host.so")
+            (root/"host-256.so").touch()
+            self.assertEqual(galaxy.live_frames(root), 256)
+            self.assertEqual(galaxy.host(root), root/"host-256.so")
+
+    def test_failed_profile_switch_restores_state(self):
+        previous = {"target":"hdmi", "profile":"dynamic", "previous":"hdmi"}
+        new = {**previous, "profile":"movie"}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(desktop, "STATE", Path(tmp)/"state"), \
+                patch.object(desktop, "systemctl") as systemctl, \
+                patch.object(desktop, "select_bridge", side_effect=[ValueError("failed"), None]):
+            with self.assertRaisesRegex(ValueError, "failed"):
+                desktop.switch(previous, new)
+            self.assertEqual(desktop.load(), previous)
+            self.assertEqual(systemctl.call_count, 2)
+
+    def test_switch_keeps_original_sink(self):
+        state = {"target":"hdmi", "previous":"hdmi", "profile":"dynamic", "sofa": None}
+        with patch.object(desktop, "managed"), patch.object(desktop, "load", return_value=state), \
+                patch.object(desktop, "snapshot", return_value=snapshot()), \
+                patch.object(desktop, "switch") as switch, patch.object(galaxy, "command"):
+            desktop.on("headphones", None, "movie")
+            new = switch.call_args.args[1]
+            self.assertEqual((new["previous"], new["profile"], new["target"]),
+                             ("hdmi", "movie", "headphones"))
 
     def test_private_runtime_required(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -5,6 +5,7 @@ from pathlib import Path
 import signal
 import subprocess as sp
 import sys
+import tempfile
 import time
 
 from . import sink, deps, galaxy
@@ -105,9 +106,13 @@ def status():
     graph = snapshot()
     state = load()
     target = state["target"] if state else None
+    spatializer = None
+    if state and state["sofa"]:
+        spatializer = "SOFA surround" if state.get("surround") else "SOFA"
     print(json.dumps({"profile": state["profile"] if state else None,
                       "enabled": bool(state), "default": graph.default,
-                      "spatializer": "SOFA" if state and state["sofa"] else None,
+                      "spatializer": spatializer,
+                      "live_block_frames": galaxy.live_frames() if state and state["profile"] else None,
                       "active": graph.default == INPUT and graph.linked(target),
                       "engine": ("Galaxy DAX3" if state["profile"] else "SOFA") if state else None,
                       "target": target, "previous": state["previous"] if state else None,
@@ -144,19 +149,36 @@ def select_bridge(target):
     raise ValueError("No working stereo output link. Check journalctl --user -u atmos-bridge.")
 
 
-def on(target, sofa, profile):
+def replace_state(state):
+    with tempfile.TemporaryDirectory(dir=STATE.parent) as folder:
+        path = Path(folder) / "desktop.json"
+        path.write_text(json.dumps(state))
+        path.replace(STATE)
+
+
+def switch(previous, new):
+    # Keep the original hardware selection across profile and device changes.
+    replace_state(new)
+    try:
+        systemctl("restart", UNIT.name)
+        select_bridge(new["target"])
+    except (Exception, KeyboardInterrupt):
+        replace_state(previous)
+        systemctl("restart", UNIT.name)
+        select_bridge(previous["target"])
+        raise
+
+
+def on(target, sofa, profile, surround=False):
     managed()
     graph = snapshot()
-    state = load()
-    if state:
-        if ((target and target != state["target"]) or (profile and profile != state["profile"])
-                or (sofa and str(sofa.resolve()) != state["sofa"])):
-            raise ValueError("Run global off before changing the device or engine.")
-        systemctl("start", UNIT.name)
-        select_bridge(state["target"])
-        return
-    target = target or graph.default
-    if INPUT in graph.nodes or OUTPUT in graph.nodes:
+    previous = load()
+    if previous and not (profile or sofa):
+        profile = previous["profile"]
+        sofa = Path(previous["sofa"]) if previous["sofa"] else None
+        surround = previous.get("surround", False)
+    target = target or (previous["target"] if previous else graph.default)
+    if not previous and (INPUT in graph.nodes or OUTPUT in graph.nodes):
         raise ValueError("Stop the temporary bridge before enabling global output.")
     if not target or target not in graph.sinks or target.startswith("atmos_bridge."):
         raise ValueError("Select a working physical output or specify --target NODE_NAME.")
@@ -164,8 +186,15 @@ def on(target, sofa, profile):
         galaxy.command(profile)
     if not profile or sofa:
         sofa = (sofa or deps.SOFA).resolve(strict=True)
-    state = {"target": target, "previous": graph.configured,
-             "sofa": str(sofa) if sofa else None, "profile": profile}
+    state = {"target": target, "previous": previous["previous"] if previous else graph.configured,
+             "surround": surround, "sofa": str(sofa) if sofa else None, "profile": profile}
+    if previous:
+        if state != previous:
+            switch(previous, state)
+        else:
+            systemctl("start", UNIT.name)
+            select_bridge(target)
+        return
     STATE.parent.mkdir(parents=True, exist_ok=True)
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     with STATE.open("x") as file:
@@ -194,7 +223,7 @@ def serve():
         time.sleep(3)
     profile = state["profile"]
     sofa = Path(state["sofa"]) if state["sofa"] else None
-    with sink.client(sofa, target, profile) as proc:
+    with sink.client(sofa, target, profile, state.get("surround", False)) as proc:
         for _ in range(50):
             if proc.poll() is not None:
                 raise ValueError("PipeWire filter failed to start")

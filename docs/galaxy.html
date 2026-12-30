@@ -62,6 +62,7 @@
   <p>This is a Linux host for one proprietary effect. It preserves the original ARM64 code. Local encoded playback still uses <a href="https://github.com/blast1see/oadec">oadec</a> to reconstruct objects. A stereo app still supplies only two channels of information.</p>
   <p>The direct sweep showed a stereo downmix with profile-dependent processing. It did not demonstrate height localization, head tracking or a match to the phone’s full audio chain. For measured directional filtering I added <code>--spatialize</code>, which applies SOFA impulse responses before DAX3. The browser demo uses SOFA alone.</p>
 
+  <p><a href="desktop.html">Research note 03</a> measures the updated live route, including a dedicated bass path and a smaller processing buffer.</p>
   <h2>Repeat the measurements</h2>
   <p>The reference host ran Ubuntu 26.04 x86-64, PipeWire 1.6.2, Clang 21 and QEMU 10.2. The guest used a matching set of Android 17 ARM64 libraries. The public release contains the host and test sources. Each experimenter needs a compatible runtime they have permission to use.</p>
   <div class="terminal"><pre><code>python3 -m research.galaxy &gt; local.json

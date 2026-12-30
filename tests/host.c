@@ -14,6 +14,8 @@ int main(void) {
     assert(s);
     float data[PORTS][FRAMES]={0}, req[FRAMES][INPUTS], reply[FRAMES][2]={0};
     for (unsigned k=0;k<PORTS;k++) d->connect_port(s,k,data[k]);
+    d->activate(s);
+    assert(data[LATENCY][0]==1536);
     for (int i=0;i<FRAMES;i++) {
         data[8][i]=0.25f;
         data[9][i]=NAN;
@@ -29,6 +31,11 @@ int main(void) {
         assert(data[12][0]==(n==3 ? -0.25f : 0));
         assert(data[13][0]==(n==3 ? 1.0f : 0));
     }
+    // A 512-frame callback needs one extra scheduling block.
+    float large[PORTS][2*FRAMES]={0};
+    for (unsigned k=0;k<PORTS;k++) d->connect_port(s,k,large[k]);
+    d->run(s,2*FRAMES);
+    assert(large[LATENCY][0]==1792);
     close(pair[1]);
     d->run(s,FRAMES);
     assert(s->fd==-1);

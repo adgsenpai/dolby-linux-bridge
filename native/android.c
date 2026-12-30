@@ -37,7 +37,9 @@ static int command(handle h, u32 code, unsigned size, void *data) {
     return err ? err : result;
 }
 
+#ifndef FRAMES
 #define FRAMES 480
+#endif
 static float input[FRAMES*12],output[FRAMES*12];
 static int param(handle h, u32 key, u32 value) {
     u32 data[] = {0,4,4,key,value};

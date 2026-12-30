@@ -1,3 +1,37 @@
+# v0.3.0 · 30 December 2026
+
+**Selective surround and lower desktop delay** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai).
+
+[Interactive comparison](https://adgsenpai.github.io/dolby-linux-bridge/desktop.html) · [Install or upgrade Galaxy processing](https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.3.0/docs/galaxy.md) · [Linux installation](https://github.com/adgsenpai/dolby-linux-bridge/tree/v0.3.0#installation)
+
+- `--surround` leaves the front pair and centre on DAX3. It applies ear responses to eight surround and height inputs and sends filtered bass to both ears.
+- A 256-frame desktop adapter reduced front-channel delay from 46 to 32 ms in a four-channel PipeWire loopback. The measurement excludes physical hardware, player buffers and larger negotiated blocks.
+- Change the Galaxy profile or destination with another `global on` command. A short restart applies the change. The bridge restores the previous configuration if the new route cannot connect.
+- `tools/setup_galaxy.py --upgrade` rebuilds the host from an existing private installation without reconnecting the phone. The 480-frame offline export path is unchanged.
+
+## Upgrade from v0.2.0
+
+Use the tagged source checkout and the [build prerequisites](https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.3.0/docs/galaxy.md#build-locally). These commands assume the existing service uses `~/.local/bin/atmos-bridge`.
+
+```bash
+python3 tools/build.py
+install -Dm755 dist/atmos-bridge ~/.local/bin/atmos-bridge
+python3 tools/setup_galaxy.py --upgrade
+systemctl --user restart atmos-bridge
+~/.local/bin/atmos-bridge global on --galaxy dynamic --surround
+~/.local/bin/atmos-bridge global status
+```
+
+Run `atmos-bridge global off` to restore the original output. The default applies to this user’s PipeWire session. Direct hardware access and pinned outputs can bypass it.
+
+## Downloads and limits
+
+Verify downloaded assets with `sha256sum --ignore-missing -c SHA256SUMS`. **atmos-bridge** is the Linux Python zipapp. **desktop.json** and **desktop-480.json** contain the live measurements. **galaxy.json** and **results.json** contain earlier tests. The optional **headphone-test.wav** uses MIT KEMAR data by Bill Gardner and Keith Martin.
+
+The release includes no vendor binaries or device tuning. The Galaxy adapter requires a compatible, separately supplied private runtime. The added spatial and bass processing runs on Linux. Distinct waveforms do not establish perceived height or equivalence to Samsung’s full audio chain. No Dolby affiliation or certification.
+
+---
+
 # v0.2.0 · 30 December 2026
 
 **Galaxy DAX3 and desktop-wide playback** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai).

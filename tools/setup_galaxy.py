@@ -50,38 +50,56 @@ def populate(root, source):
         pending.update(re.findall(r"NEEDED.*?\[([^\]]+)\]", data))
 
 
-def build(root):
-    emulator = shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static")
+def compile_worker(root, name, frames):
+    sp.run([os.getenv("CLANG", "clang"), "--target=aarch64-linux-android34", "-fuse-ld=lld",
+            "-fPIC", "-O2", "-nostdlib", "-ffreestanding", "-pie", "-Wl,-e,_start",
+            "-Wl,--allow-shlib-undefined", f"-DFRAMES={frames}", REPO / "native/android.c",
+            "-L", root, "-lc", "-llog", "-ldl", "-lm", "-o", root / name], check=True)
+
+
+def build(root, existing=None):
+    emulator = existing / "qemu-aarch64" if existing else (
+        shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static"))
     if not emulator:
         raise ValueError("Install qemu-user with AArch64 support")
     shutil.copy2(emulator, root / "qemu-aarch64")
     sp.run([os.getenv("CC", "cc"), "-std=c11", "-fPIC", "-shared", "-O2", "-Wall",
-            "-Wextra", REPO / "native/galaxy.c", "-o", root / "host.so"], check=True)
-    sp.run([os.getenv("CLANG", "clang"), "--target=aarch64-linux-android34", "-fuse-ld=lld",
-            "-fPIC", "-O2", "-nostdlib", "-ffreestanding", "-pie", "-Wl,-e,_start",
-            "-Wl,--allow-shlib-undefined", REPO / "native/android.c", "-L", root,
-            "-lc", "-llog", "-ldl", "-lm", "-o", root / "worker"], check=True)
-    smoke = sp.run(galaxy.command("dynamic", root), input=bytes(galaxy.FRAMES * 48 * 15),
-                   stdout=sp.PIPE, timeout=10, check=True)
-    if len(smoke.stdout) != galaxy.FRAMES * 8 * 15:
-        raise ValueError("Wrong sample count in startup test")
+            "-Wextra", REPO / "native/galaxy.c", "-o", root / "host-256.so"], check=True)
+    compile_worker(root, "worker-256", galaxy.LIVE_FRAMES)
+    compile_worker(root, "worker", galaxy.FRAMES)
+    for live, frames in ((False, galaxy.FRAMES), (True, galaxy.LIVE_FRAMES)):
+        smoke = sp.run(galaxy.command("dynamic", root, live=live), input=bytes(frames * 48 * 32),
+                       stdout=sp.PIPE, timeout=10, check=True)
+        if len(smoke.stdout) != frames * 8 * 32:
+            raise ValueError("Wrong sample count in startup test")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--from-dir", type=Path, help="existing trusted offline runtime layout")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--upgrade", action="store_true",
+                      help="rebuild the bridge from this account's installed runtime, no ADB")
+    mode.add_argument("--from-dir", type=Path, help="existing trusted offline runtime layout")
     args = parser.parse_args()
     os.umask(0o077)
     target = galaxy.ROOT
-    if target.exists():
+    if args.upgrade:
+        galaxy.command("dynamic", target)
+    elif target.exists():
         raise ValueError(f"Already installed. Move {target} aside before rebuilding.")
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         root = Path(tmp) / "galaxy"
         root.mkdir(mode=0o700)
-        populate(root, args.from_dir)
-        build(root)
-        root.rename(target)
+        existing = target if args.upgrade else None
+        populate(root, existing or args.from_dir)
+        build(root, existing)
+        if existing:
+            # Publish the adapter last. The existing libraries and v0.2 host stay intact.
+            for name in ("worker", "worker-256", "host-256.so"):
+                os.replace(root / name, target / name)
+        else:
+            root.rename(target)
     print(f"Private runtime installed in {target}")
 
 

@@ -1,16 +1,16 @@
 # Atmos Bridge for Linux
 
 [![Linux audio tests](https://github.com/adgsenpai/dolby-linux-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/adgsenpai/dolby-linux-bridge/actions/workflows/ci.yml)
-[![Download v0.2.0](https://img.shields.io/badge/download-v0.2.0-f54a1c)](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.2.0)
+[![Download v0.3.0](https://img.shields.io/badge/download-v0.3.0-f54a1c)](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.3.0)
 [![Linux](https://img.shields.io/badge/Linux-PipeWire-20211d)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
-**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/galaxy.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.2.0)**
+**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/desktop.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.3.0)**
 
 [![Atmos Bridge. Spatial audio on Linux with an interactive twelve-speaker headphone test.](docs/assets/preview.png)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
 Play local Dolby Atmos tracks on Linux and give desktop apps a persistent PipeWire output. Use the built-in SOFA headphone path or run an original **Galaxy DAX3** effect locally through QEMU. Once set up, the Galaxy backend works with the phone disconnected.
 
-**Experimental v0.2.0** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai). This independent implementation uses [oadec](https://github.com/blast1see/oadec/tree/v0.22.0) for object decoding and speaker rendering. It includes no Dolby software, Samsung firmware or Windows drivers. There is no Dolby affiliation, certification or claim of equivalent headphone processing.
+**Experimental v0.3.0** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai). This independent implementation uses [oadec](https://github.com/blast1see/oadec/tree/v0.22.0) for object decoding and speaker rendering. It includes no Dolby software, Samsung firmware or Windows drivers. There is no Dolby affiliation, certification or claim of equivalent headphone processing.
 
 ## Desktop-wide playback
 
@@ -18,24 +18,29 @@ Install the executable at a stable path using the [installation guide](#installa
 
 ```bash
 # With an authorized private runtime and the locally built adapter
-atmos-bridge global on --galaxy dynamic
+atmos-bridge global on --galaxy dynamic --surround
 atmos-bridge global status
 atmos-bridge global off
 ```
 
 **[Build the Galaxy backend](docs/galaxy.md)** · [Read the DAX3 experiment](https://adgsenpai.github.io/dolby-linux-bridge/galaxy.html) · [Download the measurements](docs/galaxy.json)
 
-From the disabled state, choose one route.
+**Upgrading from v0.2.0** — Install the v0.3.0 executable at its existing path. From the new source checkout, run `python3 tools/setup_galaxy.py --upgrade`, then restart the service with `systemctl --user restart atmos-bridge`. No phone connection is required. Check that `global status` shows 256 live frames.
+
+Choose one route. You can switch between Galaxy profiles by running the new command directly. The service restarts briefly and restores the previous configuration if the new output cannot link.
 
 | Command | Processing |
 | --- | --- |
+| `atmos-bridge global on --galaxy dynamic --surround` | Preserve front and centre, add directional surround and filtered LFE before DAX3 |
 | `atmos-bridge global on --galaxy movie` | Original Android DAX3 effect, 7.1.4 to stereo |
 | `atmos-bridge global on --galaxy movie --spatialize` | SOFA directional filters followed by DAX3 |
-| `atmos-bridge global on` | SOFA only, no Android files needed |
+| `atmos-bridge global on` | SOFA only when initially disabled. Reuses the saved route when enabled |
 
-The direct Galaxy test produced different levels for Dynamic and Movie. Isolated height channels folded to the corresponding side, and isolated LFE was silent. The combined mode adds directional headphone filtering. Live DAX3 buffering and processing add about 46 ms before the audio device. The public release includes the host sources. An authorized compatible Android runtime must be supplied separately.
+[**Desktop measurements**](https://adgsenpai.github.io/dolby-linux-bridge/desktop.html) · [256-frame results](docs/desktop.json) · [480-frame comparison](docs/desktop-480.json)
 
-The service saves your previous output, checks both output links, selects the bridge as the default and starts on login. It targets the current stereo device unless you add `--target NODE_NAME`. Run `global off` before changing profiles or devices. Manually pinned streams, direct hardware access, passthrough and other users can bypass the default. If an application keeps the old route, select the system default in that application.
+The direct Galaxy test folded isolated height signals to the corresponding side and dropped the isolated LFE signal. The new `--surround` mode sends eight surround and height inputs through measured ear filters and folds low-passed LFE into both front channels. Front left, right and centre levels matched direct DAX3 in the isolated test. The new live adapter reduced measured front-channel delay from **46 ms to 32 ms** at 48 kHz. Larger processing blocks and hardware add latency. A compatible private runtime remains required for Galaxy processing.
+
+The service saves your previous output, checks both output links, selects the bridge as the default and starts on login. It targets the current stereo device unless you add `--target NODE_NAME`. Use `global off` to restore the original output across profile changes. Manually pinned streams, direct hardware access, passthrough and other users can bypass the default. If an application keeps the old route, select the system default in that application.
 
 ## What works
 
@@ -57,7 +62,7 @@ Use a recent Linux distribution with Python 3.10+, FFmpeg with `sofalizer` and `
 ```bash
 sudo apt install python3 ffmpeg libmysofa1 pipewire-bin wireplumber curl
 base=https://github.com/adgsenpai/dolby-linux-bridge
-url=$base/releases/download/v0.2.0
+url=$base/releases/download/v0.3.0
 curl -fLO "$url/atmos-bridge" && curl -fLO "$url/SHA256SUMS" &&
 sha256sum --ignore-missing -c SHA256SUMS &&
 chmod +x atmos-bridge && ./atmos-bridge setup
@@ -71,7 +76,7 @@ The executable is a Python zipapp. No pip packages are required. To use it anywh
 ### From source
 
 ```bash
-git clone --branch v0.2.0 https://github.com/adgsenpai/dolby-linux-bridge.git
+git clone --branch v0.3.0 https://github.com/adgsenpai/dolby-linux-bridge.git
 cd dolby-linux-bridge
 python3 tools/build.py
 ./dist/atmos-bridge setup
@@ -136,7 +141,7 @@ local file → ffprobe stream selection → FFmpeg packet copy
 
 desktop PCM → PipeWire filter-chain
     ├─ SOFA spatializers → two mixers per ear
-    └─ optional SOFA → native LADSPA adapter → QEMU → Galaxy DAX3 → stereo
+    └─ direct, full SOFA or selective surround → LADSPA adapter → QEMU → DAX3 → stereo
 ```
 
 The bridge streams the selected audio without extracting a full intermediate track. On Linux, the pinned decoder writes raw PCM to `/dev/stdout`. All stages must finish successfully before a WAV appears at its destination. A 48 kHz, 12-channel float render consumes about **8.3 GB per hour**. WAV output can switch to RF64 automatically.
@@ -173,6 +178,8 @@ python3 -m unittest discover -s tests -v
 python3 -m research.measure --fetch > local-results.json
 # Optional isolated routing test with a short (~2 s) known object stream
 dbus-run-session -- bash tools/check-pipewire.sh /path/to/authored-scene.ec3
+# Optional private Galaxy loopback with generated test signals
+dbus-run-session -- python3 -m research.desktop > desktop-results.json
 ```
 
 The optional routing test starts a private PipeWire server and WirePlumber policy instance, links a null sink and verifies non-silent stereo at its monitor. It was tested with PipeWire 1.6.2 and WirePlumber’s `policy` profile.

@@ -36,7 +36,10 @@ def main():
             p.add_argument("action", choices=("on", "off", "status", "serve"), metavar="{on,off,status}")
         if name in ("global", "sink"):
             p.add_argument("--sofa", type=Path, help="use SOFA, optionally before Galaxy processing")
-            p.add_argument("--spatialize", action="store_true", help="use default SOFA before Galaxy")
+            modes = p.add_mutually_exclusive_group()
+            modes.add_argument("--spatialize", action="store_true", help="use SOFA on every channel")
+            modes.add_argument("--surround", action="store_true",
+                               help="preserve stereo, add surround and bass to Galaxy")
         if name in ("global", "sink", "render", "demo"):
             p.add_argument("--galaxy", nargs="?", const="dynamic", choices=list(galaxy.PROFILES),
                            help="use your private Galaxy DAX3 runtime (default profile dynamic)")
@@ -49,8 +52,10 @@ def main():
     if getattr(args, "galaxy", None) and getattr(args, "speakers", False):
         parser.error("--galaxy produces stereo, remove --speakers")
     if args.command in ("global", "sink") and (
-            args.spatialize or (args.command == "sink" and not args.galaxy)):
+            args.surround or args.spatialize or (args.command == "sink" and not args.galaxy)):
         args.sofa = args.sofa or deps.SOFA
+    if getattr(args, "surround", False) and not args.galaxy:
+        parser.error("--surround requires --galaxy")
     if args.command == "play" and not args.speakers and args.sofa == deps.SOFA:
         if args.target == desktop.INPUT or (not args.target and desktop.snapshot().default == desktop.INPUT):
             args.speakers = True
@@ -63,12 +68,12 @@ def main():
     elif args.command == "inspect":
         print(json.dumps(audio.inspect(args.file, args.stream), indent=2))
     elif args.command == "sink":
-        sink.start(args.sofa, args.target, args.galaxy)
+        sink.start(args.sofa, args.target, args.galaxy, args.surround)
     elif args.command == "global":
         if args.action == "serve":
             desktop.serve()
         elif args.action == "on":
-            desktop.on(args.target, args.sofa, args.galaxy)
+            desktop.on(args.target, args.sofa, args.galaxy, args.surround)
         elif args.action == "off":
             desktop.off()
         if args.action != "serve":

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restoring bass and measuring desktop delay — Ashlin Darius Govindasamy</title>
+<meta name="author" content="Ashlin Darius Govindasamy">
+<meta name="description" content="A Linux loopback test of the Galaxy DAX3 effect with 7.1.4 PCM, selective binaural filtering, bass management and a shorter audio buffer.">
+<link rel="icon" href="assets/signal.svg">
+<link rel="stylesheet" href="style.css">
+<script src="galaxy.js?v=3" defer></script>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="./"><img src="assets/signal.svg" width="36" height="36" alt="">Atmos Bridge</a>
+  <nav aria-label="Main"><a href="./#install">Install</a><a href="galaxy.html">Note 02</a><a class="repo" href="https://github.com/adgsenpai/dolby-linux-bridge">GitHub <span>↗</span></a></nav>
+</header>
+<main>
+<article>
+  <p class="kicker"><span class="led"></span> Research note 03 &nbsp; / &nbsp; 30 Dec 2026</p>
+  <h1>Where did the bass go<span>?</span></h1>
+  <p class="byline">By <a href="https://github.com/adgsenpai">Ashlin Darius Govindasamy</a> &nbsp; · &nbsp; Atmos Bridge v0.3.0</p>
+  <p class="lead">The Galaxy effect accepted twelve channels. Eleven made a sound. The twelfth, a low-frequency effects signal, disappeared completely.</p>
+  <p>In <a href="galaxy.html">the previous experiment</a> I ran a phone’s original ARM64 Dolby effect in a Linux desktop audio graph. This time I measured both ends of that graph. I wanted to hear the missing channel without changing how the effect handled a normal stereo app.</p>
+  <figure>
+    <div class="plot-head"><h3>Compare the two routes</h3>
+      <select id="profile" aria-label="Choose a signal path"><option value="surround">Surround</option><option value="direct">Direct DAX3</option></select>
+    </div>
+    <p>RMS amplitude per ear · same test signal and scale</p>
+    <div id="ear-chart" data-source="desktop.json" data-max="0.045" aria-live="polite">See the <a href="desktop.json">measurement data</a>.</div>
+    <figcaption>Switch to Direct DAX3 and watch the bottom row. The front pair and centre keep the same measured levels in both runs.</figcaption>
+  </figure>
+  <h2>Keep the front channels intact</h2>
+  <p>The new <code>--surround</code> mode passes the left, right and centre feeds to the original effect. For the four surround and four height positions, <a href="https://github.com/hoene/libmysofa">libmysofa</a> retrieves separate left and right ear responses at 48 kHz. Each response comes from the same MIT KEMAR measurement set used for the listening room.</p>
+  <p>At startup the bridge writes sixteen short impulse responses to a temporary directory. <a href="https://docs.pipewire.org/page_module_filter_chain.html">PipeWire’s convolution filters</a> apply those responses before the signal reaches DAX3. Keeping the two ears separate preserves their timing differences. The project supplies the routing and headphone filters. The Android library supplies the final profile processing.</p>
+  <p>The LFE feed follows a separate route through a 120 Hz low-pass filter. It enters each front mix at −10 dB. That choice leaves some headroom and keeps low frequencies out of the directional filters. A 65 Hz test burst produced an RMS amplitude of 0.01488 at both ears. The direct run measured zero. This result applies to an isolated LFE feed. A stereo recording can still contain bass on its main channels.</p>
+  <h2>Did the overhead signal change?</h2>
+  <p>I sent identical, windowed noise bursts first to the left side, then to the top front left and top rear left. Direct DAX3 produced the same left-ear waveform for all three positions and silence on the right. With surround filtering, the top front left impulse peaked at the nearer ear eight frames before the other ear. That difference is about 0.17 ms.</p>
+  <p>At zero time shift, the normalized dot product of the top front and top rear left-ear bursts changed from 1.000 to 0.615. The filters produced distinct electrical signals. Whether a particular listener perceives height depends on the listener, headphones and ear measurements.</p>
+  <h2>Four tracks on one clock</h2>
+  <p>A private PipeWire server connected the bridge to a stereo test sink. A single four-channel recorder captured the front left and right at the virtual input and both outputs downstream. I placed a front-left impulse at the start and another at the end. Both gave the same delay within each run.</p>
+  <table>
+    <thead><tr><th>Live path</th><th>Frames</th><th>Delay</th></tr></thead>
+    <tbody>
+      <tr><td>480-frame direct</td><td>2,208</td><td>46 ms</td></tr>
+      <tr><td>256-frame direct</td><td>1,536</td><td>32 ms</td></tr>
+      <tr><td>256-frame surround¹</td><td>1,536</td><td>32 ms</td></tr>
+    </tbody>
+  </table>
+  <p>¹ Front-left impulse. The other filtered positions peaked 40 to 74 frames later. Each 256-frame run logged 1,314 processing blocks and zero late reads. The 480-frame comparison used the previous private adapter with the same test program.</p>
+  <p>The live adapter now fills a 256-frame packet and allows two more packets for the emulated worker. That totals 768 frames. DAX3 adds another 768 on this build. Larger negotiated processing blocks can increase the buffer. The loopback timing excludes player buffers, HDMI, the amplifier and physical speakers.</p>
+  <h2>Try the route</h2>
+  <p>Use the <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.3.0/docs/galaxy.md">private runtime guide</a> first. The global command changes the default output for your Linux user. You can switch back to direct processing by leaving out <code>--surround</code>.</p>
+  <div class="terminal"><pre><code>atmos-bridge global on --galaxy dynamic --surround
+atmos-bridge global status
+atmos-bridge global off</code></pre></div>
+  <p>To reproduce the comparison from a checkout with the private runtime installed, run the command below. The test creates its own server and null sink. It uses generated signals and never requires an encoded track.</p>
+  <div class="terminal"><pre><code>dbus-run-session -- python3 -m research.desktop &gt; local.json</code></pre></div>
+  <p><a href="desktop.json">Current measurements</a> · <a href="desktop-480.json">Earlier adapter</a> · <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.3.0/research/desktop.py">Measurement code</a> · <a href="galaxy.html">How the Galaxy host works</a></p>
+  <a class="primary" href="https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.3.0">Download v0.3.0 ↗</a>
+</article>
+</main>
+<footer class="wrap"><p>Independent research by Ashlin Darius Govindasamy. No Dolby affiliation or certification.</p><a href="./">Listening room ↗</a></footer>
+</body>
+</html>
