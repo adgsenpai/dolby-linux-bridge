@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracking an Atmos object on Linux — Ashlin Darius Govindasamy</title>
+<meta name="author" content="Ashlin Darius Govindasamy">
+<meta name="description" content="A reproducible Linux experiment with synthetic E-AC-3 JOC and TrueHD Atmos tracks, a twelve-channel speaker bus and binaural rendering.">
+<link rel="icon" href="assets/signal.svg">
+<link rel="stylesheet" href="style.css">
+<script src="trace.js" defer></script>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="./"><img src="assets/signal.svg" width="36" height="36" alt="">Atmos Bridge</a>
+  <nav aria-label="Main"><a href="./#install">Install</a><a href="./">Demo</a><a class="repo" href="https://github.com/adgsenpai/dolby-linux-bridge">GitHub <span>↗</span></a></nav>
+</header>
+<main>
+<article>
+  <p class="kicker"><span class="led"></span> Research note 01 &nbsp; / &nbsp; 30 Dec 2026</p>
+  <h1>Tracking an Atmos object on Linux<span>.</span></h1>
+  <p class="byline">By <a href="https://github.com/adgsenpai">Ashlin Darius Govindasamy</a> &nbsp; · &nbsp; Atmos Bridge v0.1.0</p>
+  <p class="lead">A tone starts at the listener’s left and travels to the right. Can a Linux player preserve that motion through two different Atmos encodings, all the way to a pair of headphones?</p>
+  <p>In both test streams, the left ear started about 6 dB louder at 1,320 Hz. By the end, the right ear led by about 2.5 dB. A separate 880 Hz tone went to the four overhead channels. The experiment measures routing and level differences. Perceived height still depends on the listener and the headphones.</p>
+  <figure id="trace" hidden>
+    <h3>Which ear gets the stronger signal?</h3>
+    <p>1,320 Hz component · left minus right level</p>
+    <svg viewBox="0 0 620 252" role="img" aria-label="The left ear leads by six decibels through the first half second. The signals approach equal level near one second and the right ear leads after one and a half seconds.">
+      <g stroke="#cfcec6"><path d="M60 26H595M60 86H595M60 206H595" stroke-dasharray="3 4"/><path d="M60 146H595" stroke="#989a91"/></g>
+      <g class="axis"><text x="4" y="31">+6 dB</text><text x="4" y="91">+3 dB</text><text x="4" y="151"> 0 dB</text><text x="4" y="211">−3 dB</text><text x="56" y="239">0</text><text x="183" y="239">0.5</text><text x="319" y="239">1.0</text><text x="450" y="239">1.5</text><text x="563" y="239">2.0 s</text></g>
+      <g fill="none" stroke-linejoin="round"><polyline stroke="#20211d" stroke-width="6" id="truehd"/><polyline stroke="#fa4c1c" stroke-width="3" id="eac3"/></g>
+      <path id="cursor" stroke="#20211d" stroke-width="1.3"/>
+      <circle id="point" r="6" fill="#fa4c1c" stroke="#fff" stroke-width="2"/>
+    </svg>
+    <input type="range" id="time" min="0" max="19" value="1" aria-label="Measurement window">
+    <output for="time" id="values"></output>
+    <figcaption>Drag to compare 100 ms windows. The two measurements overlap for most of the scene. <a href="results.json">Raw data</a></figcaption>
+  </figure>
+
+  <h2>Where to intercept the sound</h2>
+  <p><a href="https://www.samsung.com/us/support/answer/ANS10002953/">Samsung’s Galaxy controls</a> put the Atmos switch in the system audio settings. On Windows, <a href="https://learn.microsoft.com/en-us/windows/win32/coreaudio/spatial-sound">Microsoft Spatial Sound</a> lets apps submit positioned objects to a platform renderer. The headphone setting alone tells us little about the format of the audio reaching that renderer.</p>
+  <p>One possible route was to host an Android effect. The <a href="https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h">legacy interface</a> exports a data object named <code>AELI</code>. The <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.1.0/tools/probe.py">static probe</a> maps the symbol’s virtual address to a file offset through the ELF load segments. That lets it read the tag and API version without running any library code.</p>
+  <p>On x86-64 the synthetic gain library had the expected tag <code>0x41454c54</code> and API 3.0. Its export was only 40 bytes. A prefix through the descriptor callback takes 48 bytes. A valid tag alone would have been misleading. Real devices may also depend on Android services, hardware or a different architecture. Android’s <a href="https://source.android.com/docs/core/audio/implement">current audio HAL</a> uses AIDL. No Samsung binary or Windows driver was analyzed or loaded in this experiment.</p>
+  <p>Instead, the bridge takes the compressed audio before a player mixes it down. An ordinary stereo monitor tap has already lost the coded object data. This is why the project has separate entry points for encoded files and desktop PCM.</p>
+
+  <h2>Reading the bitstream</h2>
+  <p>The independent <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.1.0/bridge/inspect.py">header inspector</a> walks two formats. It reads a short prefix for the CLI. The measurements below use the full two-second fixtures.</p>
+  <h3>E-AC-3 with Joint Object Coding</h3>
+  <p>Frame boundaries come from the sync word <code>0x0b77</code> and the eleven-bit frame size field. Within a frame, the EMDF metadata sync word <code>0x5838</code> can start between bytes. In the first test frame it starts at bit 6,178, two bits past a byte boundary. A byte search misses it.</p>
+  <p>The scan tries each bit position, rejects overruns and walks the length-delimited payload directory until its terminator. A frame counts only when the same directory contains nonempty entries for object metadata (ID 11) and JOC reconstruction data (ID 14). See <a href="https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf">ETSI TS 102 366, Annex H</a> and <a href="https://www.etsi.org/deliver/etsi_ts/103400_103499/103420/01.02.01_60/ts_103420v010201p.pdf">TS 103 420</a>. The scanner does not parse every audio block or validate container integrity. Its result is a candidate that still needs decoding.</p>
+  <h3>TrueHD</h3>
+  <p>For each access unit, the low twelve bits of its first word give the length in two-byte units. When bytes 4–7 contain <code>f8 72 6f ba</code>, the inspector looks for four substreams and the high spatial bit in <code>substream_info</code>. This follows the published <a href="https://ffmpeg.org/pipermail/ffmpeg-devel/2023-February/306724.html">FFmpeg profile detection rule</a>. Of 2,400 units, 22 had major sync headers and all 22 matched. Plain 5.1 controls generated with FFmpeg had no spatial hits in either codec.</p>
+
+  <h2>From packets to ears</h2>
+  <p>FFmpeg stream-copies the selected audio packets. The test remuxes both tracks into one Matroska file and checks that each extracted track matches its original bytes. <a href="https://github.com/blast1see/oadec/tree/v0.22.0">blast1see’s oadec 0.22.0</a> decodes the objects and renders them to <a href="https://github.com/blast1see/oadec/blob/v0.22.0/docs/render.md">7.1.4 speaker feeds</a>. That decoder and its object renderer are upstream work. The bridge handles inspection, routing, playback, headphone processing and measurement.</p>
+  <p>Each interleaved frame contains twelve 32-bit floats. The back pair comes before the sides, followed by top front and top back. Sending those samples to a channel map with the side and back pairs reversed would quietly put sounds in the wrong places. The integration uses explicit channel names at both ends.</p>
+  <p>For headphones, FFmpeg’s <a href="https://ffmpeg.org/ffmpeg-filters.html#sofalizer">SOFAlizer</a> filters the virtual speaker feeds with measured ear responses. The test used <a href="https://sound.media.mit.edu/resources/KEMAR.html">MIT KEMAR</a> normal pinnae by Bill Gardner and Keith Martin, MIT Media Lab. A 48 kHz resampler and a peak limiter follow. The desktop sink uses <a href="https://docs.pipewire.org/page_module_filter_chain.html">PipeWire SOFA spatializers</a> with separate left and right mixers. Its LFE feed uses the centre direction. The two headphone paths have different gain and filtering.</p>
+
+  <h2>What the measurements show</h2>
+  <p>The <a href="https://github.com/blast1see/oadec/tree/v0.22.0/crates/oadec-cli/tests/fixtures">upstream test scenes</a> encode the same synthetic sources. Distinct frequencies make each source traceable. For each 100 ms window the script projects each channel onto a complex sinusoid at the target frequency and squares the magnitude. The chart shows 10 log₁₀ of the ratio of left to right power. Positive values favour the left ear.</p>
+  <table>
+    <thead><tr><th>Measurement</th><th>E-AC-3 JOC</th><th>TrueHD</th></tr></thead>
+    <tbody>
+      <tr><td>Reported channel count</td><td>6</td><td>8</td></tr>
+      <tr><td>Spatial hits / frames or major headers</td><td>63 / 63</td><td>22 / 22</td></tr>
+      <tr><td>7.1.4 frames</td><td>96,512</td><td>96,000</td></tr>
+      <tr><td>Stereo frames</td><td>96,513</td><td>96,000</td></tr>
+      <tr><td>Ear difference at 0.1–0.2 s</td><td>+5.97 dB</td><td>+5.97 dB</td></tr>
+      <tr><td>Ear difference at 1.8–1.9 s</td><td>−2.43 dB</td><td>−2.61 dB</td></tr>
+      <tr><td>880 Hz power in height feeds at 0.1–0.2 s</td><td>≈100%</td><td>≈100%</td></tr>
+    </tbody>
+  </table>
+  <p>The height fraction divides the four top channels’ 880 Hz power by all twelve channels’ power at that frequency. Both results round to 1.00000. The single extra stereo sample in the JOC path appeared after the headphone filter and resampling stage. At 48 kHz it represents about 21 microseconds. The different decoded lengths across codecs are preserved in the report.</p>
+  <p>In a separate private PipeWire session, all twelve playback ports linked to the virtual sink. Recording the downstream null sink’s stereo monitor produced a non-silent signal. This checks routing without a physical speaker array. No comparison with a licensed Dolby renderer, listener trial, long-form stability test or end-to-end latency benchmark was performed.</p>
+
+  <h2>Repeat the experiment</h2>
+  <p>The reference run used Ubuntu 26.04 x86-64, Python 3.14.4, FFmpeg 8.0.1 and PipeWire 1.6.2. From a checkout of <a href="https://github.com/adgsenpai/dolby-linux-bridge/tree/v0.1.0">v0.1.0</a> with the <a href="./#install">dependencies installed</a>, run the following commands.</p>
+  <pre class="terminal"><code>python3 -m bridge setup
+python3 -m unittest discover -s tests -v
+python3 -m research.measure --fetch &gt; local-results.json</code></pre>
+  <p>The <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.1.0/research/measure.py">measurement script</a> fetches two hash-pinned fixtures into temporary storage. Compare your output with the <a href="results.json">reference JSON</a>. Different SOFA data or resamplers can shift levels or frame counts. The web demo uses a separate generated channel sweep, so it illustrates the headphone stage alone.</p>
+  <a class="primary" href="./">← Back to the listening room</a>
+</article>
+</main>
+<footer class="wrap"><p>Independent research by Ashlin Darius Govindasamy. No Dolby affiliation or certification.</p><a href="https://github.com/adgsenpai/dolby-linux-bridge">Source ↗</a></footer>
+</body>
+</html>

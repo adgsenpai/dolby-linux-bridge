@@ -1,6 +1,7 @@
 """A transient PipeWire client. The server and its configuration stay intact."""
 import json
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
 
@@ -64,4 +65,13 @@ def start(sofa, target):
         path.write_text("".join(f"{key} = {json.dumps(value, ensure_ascii=False, indent=2)}\n"
                                 for key, value in settings.items()))
         print("Starting atmos_bridge.input • select it for your app. Ctrl-C removes it.", flush=True)
-        subprocess.run(["pipewire", "-c", str(path)], check=True)
+        # Supervisors can send SIGTERM to this process without signalling
+        # the whole foreground process group. Always reap the client too.
+        def stop(*_):
+            raise KeyboardInterrupt
+
+        previous = signal.signal(signal.SIGTERM, stop)
+        try:
+            subprocess.run(["pipewire", "-c", str(path)], check=True)
+        finally:
+            signal.signal(signal.SIGTERM, previous)

@@ -1,43 +1,178 @@
-# Android Audio Bridge
-Experimental desktop Linux compatibility research targeting authorized Android audio effect libraries, including Dolby software effects. Not affiliated with Dolby. No proprietary binaries are distributed. Actual Dolby processing is not yet demonstrated.
+# Atmos Bridge for Linux
 
-## First milestone
-Inspect ELF architecture, dependencies and legacy AELI export without executing vendor code.
-Run: python3 tools/probe.py /path/to/authorized/library.so
+[![Linux audio tests](https://github.com/adgsenpai/dolby-linux-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/adgsenpai/dolby-linux-bridge/actions/workflows/ci.yml)
+[![Download v0.1.0](https://img.shields.io/badge/download-v0.1.0-f54a1c)](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.1.0)
+[![Linux](https://img.shields.io/badge/Linux-PipeWire-20211d)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
-## Roadmap
-1. Identify matching Android ABI and effect API version.
-2. Build an NDK effect host using matching AOSP headers; validate with an open test effect.
-3. Run on matching Android runtime, then evaluate QEMU or libhybris.
-4. Verify authorized vendor effect initialization and PCM processing against device reference.
-5. Connect isolated worker to PipeWire; measure latency and underruns.
-Do not bypass authorization or redistribute vendor blobs.
+**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/research.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.1.0)**
 
-References:
-- https://github.com/libhybris/libhybris
-- https://android.googlesource.com/platform/hardware/libhardware/
-- https://android.googlesource.com/platform/frameworks/av/
+[![Atmos Bridge. Spatial audio on Linux with an interactive twelve-speaker headphone test.](docs/assets/preview.png)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
-## Synthetic PCM smoke test
-The gain fixture exercises the legacy AELI library prefix and process callback
-on the host architecture. It is intentionally incomplete: no descriptor,
-configuration commands, Android runtime, or Dolby processing. Never load
-untrusted libraries with this test. Reference: https://android.googlesource.com/platform/hardware/libhardware/+/refs/heads/main/include_all/hardware/audio_effect.h
+Play local Dolby Atmos tracks on Linux or send multichannel audio from a game to a temporary virtual headphone output. The bridge runs as your user. It leaves your PipeWire configuration in place.
 
-The fixture now checks INIT, ENABLE and DISABLE command handling, including
-enable-before-init rejection and processing-after-disable rejection. This
-models a subset of the legacy lifecycle only; SET_CONFIG, descriptors,
-vendor commands and Android runtime execution remain unimplemented.
+**Experimental v0.1.0** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai). This independent implementation uses [oadec](https://github.com/blast1see/oadec/tree/v0.22.0) for object decoding and speaker rendering. It includes no Dolby software, Samsung firmware or Windows drivers. There is no Dolby affiliation, certification or claim of equivalent headphone processing.
 
-### Static export triage
-The probe now distinguishes exported data objects from functions and reports
-whether the symbol size could accommodate the legacy library prefix through
-get_descriptor (8 bytes plus five pointers). This is only a structural hint,
-not validation of tag, version, callbacks or loadability. Direct libc dependency
-names are runtime hints, not proof of Android or glibc compatibility.
-Reference: https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h
+## What works
 
-The native fixture rejects null sample pointers for nonempty buffers, mismatched
-frame counts, overflowing stereo float byte counts and null creation output
-pointers. Zero-frame calls are allowed while enabled. These checks cannot prove
-that caller-owned buffers actually have sufficient allocated capacity.
+| Input | Command | Result |
+| --- | --- | --- |
+| Local 48 kHz E-AC-3 JOC or TrueHD Atmos | `play` | Binaural stereo over PipeWire |
+| Same, with `--speakers` | `play` | Twelve named PCM channels sent to PipeWire |
+| Encoded file to disk | `render` | 16-bit stereo WAV or 32-bit float 7.1.4 WAV |
+| Desktop app sending PCM | `sink` | Temporary virtual 7.1.4 input with stereo headphone output |
+| Multilingual movie | `tracks` and `inspect` | Stream indices and independent spatial header evidence |
+| No media available | `demo` | Twelve seconds of generated test signals |
+
+Raw streams and two-track Matroska were tested. MP4 and MPEG-TS depend on the demuxer and track representation. Only local, unencrypted files are supported. Playback is audio-only. There is no video sync, streaming-service integration, HDMI bitstream passthrough or head tracking. A stereo app cannot supply lost object metadata to the PCM sink.
+
+## Installation
+
+Use a recent Linux distribution with Python 3.10+, FFmpeg with `sofalizer` and `alimiter`, and a SOFA file. Playback needs an active PipeWire session. The virtual output also needs its SOFA filter plugin and a session manager such as WirePlumber. On Ubuntu with PipeWire already running, start in an empty directory.
+
+```bash
+sudo apt install python3 ffmpeg libmysofa1 pipewire-bin curl
+base=https://github.com/adgsenpai/dolby-linux-bridge
+url=$base/releases/download/v0.1.0
+curl -fLO "$url/atmos-bridge" && curl -fLO "$url/SHA256SUMS" &&
+sha256sum --ignore-missing -c SHA256SUMS &&
+chmod +x atmos-bridge && ./atmos-bridge setup
+./atmos-bridge doctor
+```
+
+The executable is a Python zipapp. No pip packages are required. To use it anywhere, run `install -Dm755 atmos-bridge ~/.local/bin/atmos-bridge` with `~/.local/bin` on your PATH.
+
+`setup` downloads the upstream [oadec 0.22.0](https://github.com/blast1see/oadec/releases/tag/v0.22.0) Linux x64 or ARM64 archive, checks its pinned SHA-256 and installs just the binary under `$XDG_DATA_HOME/atmos-bridge/0.22.0` (normally `~/.local/share/atmos-bridge/0.22.0`). Upstream binaries need glibc 2.34+. Only x86-64 was tested here. For an offline setup, put your own build of that version on PATH. The versioned local copy takes precedence. No downloads occur during playback.
+
+### From source
+
+```bash
+git clone --branch v0.1.0 https://github.com/adgsenpai/dolby-linux-bridge.git
+cd dolby-linux-bridge
+python3 tools/build.py
+./dist/atmos-bridge setup
+./dist/atmos-bridge doctor
+```
+
+You can also replace `./atmos-bridge` with `python3 -m bridge` in the examples below from the checkout.
+
+## First listen
+
+Use headphones and start at low volume. The generated sweep needs FFmpeg and SOFA only. It tests speaker positions without invoking an object decoder. Each position plays for one second.
+
+```bash
+./atmos-bridge demo headphones.wav
+pw-play headphones.wav
+```
+
+The order is **FL → FC → FR → SR → BR → BL → SL → TFL → TFR → TBR → TBL → LFE**. The overhead pair at the front plays first, then the overhead pair at the rear in reverse order. LFE is a 65 Hz pulse. All other positions use shaped noise. A different ear profile may localize better for you. Pass `--sofa /path/to/profile.sofa` to try it.
+
+## Play a file
+
+```bash
+./atmos-bridge tracks movie.mkv
+./atmos-bridge inspect movie.mkv --stream 2
+./atmos-bridge play movie.mkv --stream 2
+./atmos-bridge render movie.mkv headphones.wav --stream 2
+./atmos-bridge render movie.mkv speakers.wav --stream 2 --speakers
+```
+
+Replace `2` with the **absolute stream index** reported by `tracks`, including any video streams in the numbering. Omit `--stream` for a file with one audio track. The bridge asks for an explicit selection when more than one is present. Choose new WAV names for every render. Existing files are preserved.
+
+`inspect` checks up to 256 packets. A candidate is evidence of signaling, with no guarantee of a complete decode. An inconclusive result can mean the stream is plain surround, truncated or missing a marker early in the track. The object decoder makes its own decision. Its messages on stderr include metadata counts and warnings. A JOC programme can switch to channels midway through a track.
+
+### Physical speakers
+
+```bash
+wpctl status -n
+./atmos-bridge play movie.mkv --stream 2 --speakers --target YOUR_NODE_NAME
+```
+
+The output needs a matching 12-channel device and session routing. A stereo device can cause a remix. Verify links with `pw-link -l`. The floating-point speaker render preserves peaks, which can exceed full scale. Check levels before amplifier playback.
+
+### Desktop headphones
+
+```bash
+./atmos-bridge sink
+```
+
+1. Leave the terminal open. Select **Atmos Bridge • Headphones** as the output for your game or app. Use a surround setting in the app if available.
+2. For a hardware destination, pass `--target YOUR_NODE_NAME` to `sink` at startup.
+3. Press **Ctrl-C** to remove the virtual output. No daemon restart or system configuration file is required.
+
+To test the entire chain, run `./atmos-bridge play movie.mkv --speakers --target atmos_bridge.input` in a second terminal. Avoid feeding an already binaural signal through this output a second time.
+
+## Signal path
+
+```text
+local file → ffprobe stream selection → FFmpeg packet copy
+  → oadec object reconstruction and 7.1.4 rendering
+    ├─ 12-channel PCM → PipeWire or float WAV
+    └─ SOFAlizer → 48 kHz resampling → peak limiter → PipeWire or stereo WAV
+
+desktop PCM → PipeWire filter-chain → SOFA spatializers → two mixers per ear
+```
+
+The bridge streams the selected audio without extracting a full intermediate track. On Linux, the pinned decoder writes raw PCM to `/dev/stdout`. All stages must finish successfully before a WAV appears at its destination. A 48 kHz, 12-channel float render consumes about **8.3 GB per hour**. WAV output can switch to RF64 automatically.
+
+| Speaker pair or role | FFmpeg / WAV | PipeWire | Azimuth | Elevation |
+| --- | --- | --- | --- | --- |
+| Front | FL FR | FL FR | 30°, 330° | 0° |
+| Centre | FC | FC | 0° | 0° |
+| Subwoofer | LFE | LFE | Centre in the virtual sink | 0° |
+| Rear | BL BR | RL RR | 150°, 210° | 0° |
+| Side | SL SR | SL SR | 90°, 270° | 0° |
+| Top front | TFL TFR | TFL TFR | 30°, 330° | 45° |
+| Top rear | TBL TBR | TRL TRR | 150°, 210° | 45° |
+
+The table follows interleaving order. SOFA uses positive angles toward the left. The desktop graph uses 0.25 gain per spatializer. The file path uses SOFAlizer’s default directions with gain compensation and a 0.94 sample limiter. These paths differ in gain and LFE treatment.
+
+## Research and validation
+
+[**Tracking an Atmos object on Linux**](https://adgsenpai.github.io/dolby-linux-bridge/research.html) covers the Android and Windows investigation, bitstream evidence, routing decisions, limitations and interactive measurements. [Reference data](docs/results.json) · [Experiment](research/measure.py) · [Upstream fixture provenance](https://github.com/blast1see/oadec/tree/v0.22.0/crates/oadec-cli/tests/fixtures)
+
+| Reference run | E-AC-3 JOC | TrueHD Atmos |
+| --- | ---: | ---: |
+| Spatial markers | 63 / 63 frames | 22 / 22 major headers |
+| 7.1.4 samples per channel | 96,512 | 96,000 |
+| 1,320 Hz left minus right, 0.1–0.2 s | +5.97 dB | +5.97 dB |
+| 1,320 Hz left minus right, 1.8–1.9 s | −2.43 dB | −2.61 dB |
+
+The sign change tracks the authored motion. At 0.1–0.2 s practically all 880 Hz power landed in the height feeds. These are two short synthetic encodings. Listening quality, physical 7.1.4 playback, decoder parity and long-session performance remain unverified.
+
+```bash
+# From the checkout, with a C compiler and binutils
+python3 -m unittest discover -s tests -v
+# Explicitly fetch two checksum-pinned synthetic test vectors
+python3 -m research.measure --fetch > local-results.json
+# Optional isolated routing test with a short (~2 s) known object stream
+dbus-run-session -- bash tools/check-pipewire.sh /path/to/authored-scene.ec3
+```
+
+The optional routing test starts a private PipeWire server and WirePlumber policy instance, links a null sink and verifies non-silent stereo at its monitor. It was tested with PipeWire 1.6.2 and WirePlumber’s `policy` profile.
+
+### Android ABI lab
+
+```bash
+cc -shared -fPIC fixtures/gain.c -o /tmp/synthetic-gain.so
+python3 tools/probe.py /tmp/synthetic-gain.so
+```
+
+The original research path remains available for authorized ELF libraries. The static tool uses GNU `readelf` and file reads. It inspects architecture, dependencies, symbol kind, export size, the legacy AELT tag and API version. It never calls `dlopen`. The fixture implements only creation, release, a minimal command lifecycle and stereo gain. The native test loads this locally built fixture only. A tag, CPU match or `libc.so` dependency cannot establish runtime compatibility. See the [Android effect interface](https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h) and [Audio HAL](https://source.android.com/docs/core/audio/implement).
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `doctor` reports a missing filter | Run `ffmpeg -filters` and install a build with libmysofa. `doctor` checks local tools and files, not a running server. |
+| The sink fails to start | Check `wpctl status` and the PipeWire SOFA filter plugin. Some distributions package it separately. |
+| The WAV is quiet | The decoder preserves source levels without automatic dialogue normalization. Inspect signal peaks before applying gain. |
+| Ordinary 5.1 is rejected | Object mode expects JOC or TrueHD with an object presentation. Use the PCM sink for ordinary surround. |
+| A file is rejected at 96 kHz | The headerless object bus assumes 48 kHz. Resampling before object decoding would lose the encoded metadata. |
+| Uninstall | Stop any active sink, remove the executable and delete only the versioned oadec binary installed by `setup`. |
+
+## Credits and contributions
+
+- [oadec](https://github.com/blast1see/oadec) by blast1see supplies the external GPL-3.0-only decoder, renderer and test vectors. [OpenJOC](https://github.com/chyinan/OpenJOC), [truehdd](https://github.com/truehdd/truehdd) and [Cavern](https://github.com/VoidXH/Cavern) were also surveyed.
+- [FFmpeg](https://ffmpeg.org/ffmpeg-filters.html#sofalizer), [libmysofa](https://github.com/hoene/libmysofa) and [PipeWire](https://docs.pipewire.org/page_module_filter_chain.html) provide media and audio infrastructure.
+- The demo and reference run use [MIT KEMAR measurements](https://sound.media.mit.edu/resources/KEMAR.html) by Bill Gardner and Keith Martin, MIT Media Lab. Fonts are [Inter Tight](docs/assets/inter-license.txt) and [IBM Plex Mono](docs/assets/plex-license.txt) under the SIL Open Font License.
+- Report bugs with your distribution, architecture, `doctor` output, stream metadata and steps to reproduce. Redact personal paths. Please keep proprietary binaries, firmware and commercial audio out of issues and pull requests.

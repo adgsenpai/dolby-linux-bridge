@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atmos Bridge — Spatial audio on Linux</title>
+<meta name="description" content="Play local Dolby Atmos tracks on Linux with PipeWire. Try a binaural 7.1.4 speaker test and read the measurements by Ashlin Darius Govindasamy.">
+<meta property="og:title" content="Atmos Bridge — Spatial audio on Linux">
+<meta property="og:image" content="https://adgsenpai.github.io/dolby-linux-bridge/assets/preview.png">
+<meta property="og:description" content="Twelve speaker positions. Two ears. Try the headphone test in your browser.">
+<meta name="theme-color" content="#f7f6f1">
+<link rel="icon" href="assets/signal.svg">
+<link rel="stylesheet" href="style.css">
+<script src="room.js" defer></script>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="./"><img src="assets/signal.svg" width="36" height="36" alt="">Atmos Bridge</a>
+  <nav aria-label="Main"><a href="#install">Install</a><a href="research.html">Research</a><a class="repo" href="https://github.com/adgsenpai/dolby-linux-bridge">GitHub <span>↗</span></a></nav>
+</header>
+<main>
+  <section class="hero wrap">
+    <div class="intro">
+      <p class="kicker"><span class="led"></span> Experimental release &nbsp; / &nbsp; v0.1.0</p>
+      <h1>Spatial audio<br>on Linux<span>.</span></h1>
+      <p class="summary">Play local Dolby Atmos tracks through headphones or a 7.1.4 system. Route games and apps through a virtual PipeWire output.</p>
+      <div class="actions"><a class="primary" href="https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.1.0"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg> Download v0.1.0</a><a class="link" href="research.html">Read the research ↗</a></div>
+      <p class="byline">By <a href="https://github.com/adgsenpai">Ashlin Darius Govindasamy</a></p>
+    </div>
+    <div class="room">
+      <div class="plot" role="group" aria-label="Speaker positions. Select a speaker to hear it.">
+        <svg viewBox="0 0 600 450" aria-hidden="true">
+          <defs>
+            <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="7.5" cy="7.5" r=".8" fill="#a5a59b"/></pattern>
+            <radialGradient id="falloff"><stop offset=".52" stop-color="white"/><stop offset="1" stop-color="black"/></radialGradient>
+            <mask id="fade"><ellipse cx="300" cy="218" rx="313" ry="250" fill="url(#falloff)"/></mask>
+          </defs>
+          <path fill="url(#dots)" mask="url(#fade)" opacity=".5" d="M0 0h600v450H0z"/>
+          <g stroke="#babbb2" fill="none" stroke-width="1">
+            <ellipse cx="300" cy="279" rx="249" ry="121"/>
+            <ellipse cx="300" cy="279" rx="209" ry="101" stroke-dasharray="3 6"/>
+            <ellipse cx="300" cy="132" rx="186" ry="91" stroke="#fc5527" stroke-opacity=".65" stroke-dasharray="4 4"/>
+            <path d="M51 279V153a249 121 0 1 1 498 0v126M168.5 68v147m263-147v147M168.5 196v147m263-147v147M300 158V33M300 279 51 279m249 0h249M123 193l354 172m0-172L123 365" stroke-dasharray="3 5"/>
+            <path d="M51 279C51 122 164 33 300 33s249 89 249 246" opacity=".55"/>
+            <ellipse cx="300" cy="279" rx="118" ry="57"/>
+            <ellipse cx="300" cy="279" rx="87" ry="42"/>
+            <path d="M300 380v31M288 400h24"/>
+          </g>
+          <g id="ticks" stroke="#95978c"/>
+          <path id="ray" stroke="#fb4d1d" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+          <image href="assets/phones.svg" x="184" y="99" width="232" height="223"/>
+          <g class="caption" text-anchor="middle"><text x="300" y="19">FRONT</text><text x="300" y="436">REAR</text></g>
+        </svg>
+        <div id="positions"></div>
+      </div>
+      <div class="transport">
+        <button type="button" id="play" aria-label="Play full speaker test"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>
+        <div class="test-title"><strong id="current" aria-live="polite">7.1.4 headphone test</strong><small id="help">Play all or pick a speaker</small></div>
+        <div id="wave" aria-hidden="true"></div><span class="mono" id="clock">0:12</span>
+      </div>
+      <noscript><audio controls src="assets/sweep.mp3"></audio></noscript>
+    </div>
+  </section>
+  <section class="install" id="install">
+    <div class="wrap grid">
+      <div>
+        <p class="kicker"><span class="num">01</span> Quick start</p>
+        <h2>Get connected.</h2>
+        <p>On Ubuntu, start with Python 3, FFmpeg, PipeWire and the MIT KEMAR headphone profile. The setup command downloads a verified copy of <a href="https://github.com/blast1see/oadec/releases/tag/v0.22.0">oadec</a> for x86-64 or ARM64.</p>
+        <a class="link" href="https://github.com/adgsenpai/dolby-linux-bridge#installation">Full installation guide ↗</a>
+      </div>
+      <div class="terminal">
+        <div class="top"><span class="mono">Linux &nbsp; / &nbsp; Bash</span><button id="copy" type="button">Copy commands</button></div>
+        <pre><code id="cmd">sudo apt install python3 ffmpeg libmysofa1 pipewire-bin curl
+base=https://github.com/adgsenpai/dolby-linux-bridge
+url=$base/releases/download/v0.1.0
+curl -fLO "$url/atmos-bridge" &amp;&amp; curl -fLO "$url/SHA256SUMS" &amp;&amp;
+sha256sum --ignore-missing -c SHA256SUMS &amp;&amp;
+chmod +x atmos-bridge &amp;&amp; ./atmos-bridge setup
+./atmos-bridge doctor</code></pre>
+      </div>
+    </div>
+  </section>
+  <section class="wrap modes">
+    <p class="kicker"><span class="num">02</span> Listening modes</p>
+    <h2>Choose your output.</h2>
+    <div class="columns">
+      <div><h3>Headphones</h3><p>Render objects to a virtual 7.1.4 room. A measured ear response turns the twelve channels into stereo.</p><code>./atmos-bridge play film.mkv</code></div>
+      <div><h3>Speakers</h3><p>Write all twelve channels to a floating-point WAV. Use the track list to choose a stream for multilingual files.</p><code>./atmos-bridge render film.mkv room.wav --speakers</code></div>
+      <div><h3>Desktop audio</h3><p>Pick Atmos Bridge in your app’s audio settings. The virtual sink accepts PCM and disappears when you press Ctrl-C.</p><code>./atmos-bridge sink</code></div>
+    </div>
+  </section>
+  <section class="wrap study">
+    <div><p class="kicker"><span class="num">03</span> Lab notes</p><h2>Where did the sound go?</h2></div>
+    <div><p>Two encodings of the same scene. One tone overhead, another moving between ears. See how the bridge handles E-AC-3 JOC and TrueHD Atmos at 48 kHz.</p><a href="research.html" class="link">Explore the measurements ↗</a></div>
+  </section>
+</main>
+<footer class="wrap"><p>Independent research by <a href="https://github.com/adgsenpai">Ashlin Darius Govindasamy</a>. No Dolby affiliation or certification.<br>Headphone test generated with MIT KEMAR data by Bill Gardner and Keith Martin.</p><a href="https://github.com/adgsenpai/dolby-linux-bridge/releases">Releases ↗</a></footer>
+</body>
+</html>

@@ -29,10 +29,10 @@ def tone_power(samples, channels, hz, start):
             for c in range(channels)]
 
 
-def motion(samples, channels):
+def motion(samples, channels, starts=(4800, 86400)):
     left, right = ([0], [1]) if channels == 2 else ([0, 4, 6, 8, 10], [1, 5, 7, 9, 11])
     result = []
-    for start in (4800, 86400):
+    for start in starts:
         power = tone_power(samples, channels, 1320, start)
         ratio = sum(power[i] for i in left) / sum(power[i] for i in right)
         result.append(round(10 * math.log10(ratio), 2))
@@ -78,6 +78,7 @@ def measure(folder):
             if sys.byteorder != "little":
                 stereo.byteswap()
         result["headphone_left_over_right_db"] = motion(stereo, 2)
+        result["headphone_db_per_100ms"] = motion(stereo, 2, range(0, 96000, 4800))
         result["headphone_peak"] = max(map(abs, stereo))
         assert 0 < result["headphone_peak"] < 32767
         assert abs(result["headphone_frames"] - result["speaker_frames"]) <= 2

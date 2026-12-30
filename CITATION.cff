@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Cite this version of Atmos Bridge and the accompanying research note."
+title: "Atmos Bridge for Linux"
+authors:
+  - family-names: Govindasamy
+    given-names: Ashlin Darius
+    website: "https://github.com/adgsenpai"
+version: 0.1.0
+date-released: 2026-12-30
+repository-code: "https://github.com/adgsenpai/dolby-linux-bridge"
+url: "https://adgsenpai.github.io/dolby-linux-bridge/research.html"
+keywords:
+  - spatial audio
+  - binaural rendering
+  - Linux
+  - PipeWire
