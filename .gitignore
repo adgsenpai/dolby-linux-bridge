@@ -2,3 +2,12 @@ __pycache__/
 *.so
 *.apk
 *.img
+/dist/
+*.wav
+*.thd
+*.mlp
+*.ec3
+*.eac3
+*.mka
+*.mkv
+*.sofa

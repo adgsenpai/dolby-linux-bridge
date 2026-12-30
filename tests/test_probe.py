@@ -35,3 +35,17 @@ class ProbeTest(unittest.TestCase):
             source.write_text("struct { unsigned tag, version; void *p[5]; } AELI;")
             subprocess.run(["cc", "-shared", "-fPIC", str(source), "-o", str(library)], check=True)
             self.assertTrue(inspect(library)["legacy_prefix_size_plausible"])
+
+    def test_read_tag_without_loading_code(self):
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / "effect.c"
+            library = Path(d) / "effect.so"
+            source.write_text("""
+                __attribute__((constructor)) static void crash(void) { __builtin_trap(); }
+                struct { unsigned tag, version; void *p[5]; }
+                    AELI = {0x41454c54, 0x30001, {0}};
+            """)
+            subprocess.run(["cc", "-shared", "-fPIC", str(source), "-o", str(library)], check=True)
+            result = inspect(library)
+            self.assertEqual(result["aeli_symbols"][0]["header"],
+                             {"api": "3.1", "tag": "0x41454c54", "tag_matches": True})

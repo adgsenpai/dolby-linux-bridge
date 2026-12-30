@@ -1,0 +1,55 @@
+{
+  "eac3": {
+    "fixture_sha256": "c4481f2599328b3c21c98b9f8390bca7ec448077937bf41f74f834ce89f9efe8",
+    "full_scan": {
+      "complete_units": 63,
+      "unparsed_bytes": 0,
+      "spatial_markers": 63,
+      "status": "candidate",
+      "marker": "EMDF with OAMD (11) and JOC (14)",
+      "payload_frames": {
+        "1": 63,
+        "2": 63,
+        "11": 63,
+        "14": 63
+      }
+    },
+    "core_channels": 6,
+    "speaker_frames": 96512,
+    "speaker_left_over_right_db": [
+      90.12,
+      -7.35
+    ],
+    "height_tone_top_fraction": 1.0,
+    "headphone_frames": 96513,
+    "headphone_left_over_right_db": [
+      5.97,
+      -2.43
+    ],
+    "headphone_peak": 873
+  },
+  "truehd": {
+    "fixture_sha256": "d782d604093578e8c73a190e37ef7a6f7a4b5b7421cfaa274f9bfd406b026061",
+    "full_scan": {
+      "complete_units": 2400,
+      "unparsed_bytes": 0,
+      "spatial_markers": 22,
+      "status": "candidate",
+      "marker": "4 substreams and spatial presentation bit",
+      "major_syncs": 22
+    },
+    "core_channels": 8,
+    "speaker_frames": 96000,
+    "speaker_left_over_right_db": [
+      114.25,
+      -7.97
+    ],
+    "height_tone_top_fraction": 1.0,
+    "headphone_frames": 96000,
+    "headphone_left_over_right_db": [
+      5.97,
+      -2.61
+    ],
+    "headphone_peak": 858
+  }
+}

@@ -1,10 +1,21 @@
-name: ABI probe tests
+name: Linux audio tests
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install audio tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libmysofa1
       - run: python3 -m unittest discover -s tests -v
+      - name: Build and test the release executable
+        run: |
+          python3 tools/build.py
+          dist/atmos-bridge --version
+          dist/atmos-bridge setup
+          dist/atmos-bridge demo /tmp/headphones.wav
+      - name: Check height and motion on two synthetic object streams
+        run: python3 -m research.measure --fetch
