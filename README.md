@@ -1,22 +1,47 @@
 # Atmos Bridge for Linux
 
 [![Linux audio tests](https://github.com/adgsenpai/dolby-linux-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/adgsenpai/dolby-linux-bridge/actions/workflows/ci.yml)
-[![Download v0.1.0](https://img.shields.io/badge/download-v0.1.0-f54a1c)](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.1.0)
+[![Download v0.2.0](https://img.shields.io/badge/download-v0.2.0-f54a1c)](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.2.0)
 [![Linux](https://img.shields.io/badge/Linux-PipeWire-20211d)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
-**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/research.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.1.0)**
+**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/galaxy.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.2.0)**
 
 [![Atmos Bridge. Spatial audio on Linux with an interactive twelve-speaker headphone test.](docs/assets/preview.png)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
-Play local Dolby Atmos tracks on Linux or send multichannel audio from a game to a temporary virtual headphone output. The bridge runs as your user. It leaves your PipeWire configuration in place.
+Play local Dolby Atmos tracks on Linux and give desktop apps a persistent PipeWire output. Use the built-in SOFA headphone path or run an original **Galaxy DAX3** effect locally through QEMU. Once set up, the Galaxy backend works with the phone disconnected.
 
-**Experimental v0.1.0** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai). This independent implementation uses [oadec](https://github.com/blast1see/oadec/tree/v0.22.0) for object decoding and speaker rendering. It includes no Dolby software, Samsung firmware or Windows drivers. There is no Dolby affiliation, certification or claim of equivalent headphone processing.
+**Experimental v0.2.0** by [Ashlin Darius Govindasamy](https://github.com/adgsenpai). This independent implementation uses [oadec](https://github.com/blast1see/oadec/tree/v0.22.0) for object decoding and speaker rendering. It includes no Dolby software, Samsung firmware or Windows drivers. There is no Dolby affiliation, certification or claim of equivalent headphone processing.
+
+## Desktop-wide playback
+
+Install the executable at a stable path using the [installation guide](#installation). These examples assume `~/.local/bin` is on PATH. You need PipeWire, WirePlumber and a systemd user session.
+
+```bash
+# With an authorized private runtime and the locally built adapter
+atmos-bridge global on --galaxy dynamic
+atmos-bridge global status
+atmos-bridge global off
+```
+
+**[Build the Galaxy backend](docs/galaxy.md)** · [Read the DAX3 experiment](https://adgsenpai.github.io/dolby-linux-bridge/galaxy.html) · [Download the measurements](docs/galaxy.json)
+
+From the disabled state, choose one route.
+
+| Command | Processing |
+| --- | --- |
+| `atmos-bridge global on --galaxy movie` | Original Android DAX3 effect, 7.1.4 to stereo |
+| `atmos-bridge global on --galaxy movie --spatialize` | SOFA directional filters followed by DAX3 |
+| `atmos-bridge global on` | SOFA only, no Android files needed |
+
+The direct Galaxy test produced different levels for Dynamic and Movie. Isolated height channels folded to the corresponding side, and isolated LFE was silent. The combined mode adds directional headphone filtering. Live DAX3 buffering and processing add about 46 ms before the audio device. The public release includes the host sources. An authorized compatible Android runtime must be supplied separately.
+
+The service saves your previous output, checks both output links, selects the bridge as the default and starts on login. It targets the current stereo device unless you add `--target NODE_NAME`. Run `global off` before changing profiles or devices. Manually pinned streams, direct hardware access, passthrough and other users can bypass the default. If an application keeps the old route, select the system default in that application.
 
 ## What works
 
 | Input | Command | Result |
 | --- | --- | --- |
-| Local 48 kHz E-AC-3 JOC or TrueHD Atmos | `play` | Binaural stereo over PipeWire |
+| Local 48 kHz E-AC-3 JOC or TrueHD Atmos | `play` | Binaural stereo or twelve channels into the active bridge |
 | Same, with `--speakers` | `play` | Twelve named PCM channels sent to PipeWire |
 | Encoded file to disk | `render` | 16-bit stereo WAV or 32-bit float 7.1.4 WAV |
 | Desktop app sending PCM | `sink` | Temporary virtual 7.1.4 input with stereo headphone output |
@@ -30,9 +55,9 @@ Raw streams and two-track Matroska were tested. MP4 and MPEG-TS depend on the de
 Use a recent Linux distribution with Python 3.10+, FFmpeg with `sofalizer` and `alimiter`, and a SOFA file. Playback needs an active PipeWire session. The virtual output also needs its SOFA filter plugin and a session manager such as WirePlumber. On Ubuntu with PipeWire already running, start in an empty directory.
 
 ```bash
-sudo apt install python3 ffmpeg libmysofa1 pipewire-bin curl
+sudo apt install python3 ffmpeg libmysofa1 pipewire-bin wireplumber curl
 base=https://github.com/adgsenpai/dolby-linux-bridge
-url=$base/releases/download/v0.1.0
+url=$base/releases/download/v0.2.0
 curl -fLO "$url/atmos-bridge" && curl -fLO "$url/SHA256SUMS" &&
 sha256sum --ignore-missing -c SHA256SUMS &&
 chmod +x atmos-bridge && ./atmos-bridge setup
@@ -46,7 +71,7 @@ The executable is a Python zipapp. No pip packages are required. To use it anywh
 ### From source
 
 ```bash
-git clone --branch v0.1.0 https://github.com/adgsenpai/dolby-linux-bridge.git
+git clone --branch v0.2.0 https://github.com/adgsenpai/dolby-linux-bridge.git
 cd dolby-linux-bridge
 python3 tools/build.py
 ./dist/atmos-bridge setup
@@ -109,7 +134,9 @@ local file → ffprobe stream selection → FFmpeg packet copy
     ├─ 12-channel PCM → PipeWire or float WAV
     └─ SOFAlizer → 48 kHz resampling → peak limiter → PipeWire or stereo WAV
 
-desktop PCM → PipeWire filter-chain → SOFA spatializers → two mixers per ear
+desktop PCM → PipeWire filter-chain
+    ├─ SOFA spatializers → two mixers per ear
+    └─ optional SOFA → native LADSPA adapter → QEMU → Galaxy DAX3 → stereo
 ```
 
 The bridge streams the selected audio without extracting a full intermediate track. On Linux, the pinned decoder writes raw PCM to `/dev/stdout`. All stages must finish successfully before a WAV appears at its destination. A 48 kHz, 12-channel float render consumes about **8.3 GB per hour**. WAV output can switch to RF64 automatically.
@@ -124,7 +151,7 @@ The bridge streams the selected audio without extracting a full intermediate tra
 | Top front | TFL TFR | TFL TFR | 30°, 330° | 45° |
 | Top rear | TBL TBR | TRL TRR | 150°, 210° | 45° |
 
-The table follows interleaving order. SOFA uses positive angles toward the left. The desktop graph uses 0.25 gain per spatializer. The file path uses SOFAlizer’s default directions with gain compensation and a 0.94 sample limiter. These paths differ in gain and LFE treatment.
+The table follows interleaving order. SOFA uses positive angles toward the left. The SOFA desktop graph uses 0.25 gain per spatializer. The file path uses SOFAlizer’s default directions with gain compensation and a 0.94 sample limiter. These paths differ in gain and LFE treatment.
 
 ## Research and validation
 
@@ -157,7 +184,7 @@ cc -shared -fPIC fixtures/gain.c -o /tmp/synthetic-gain.so
 python3 tools/probe.py /tmp/synthetic-gain.so
 ```
 
-The original research path remains available for authorized ELF libraries. The static tool uses GNU `readelf` and file reads. It inspects architecture, dependencies, symbol kind, export size, the legacy AELT tag and API version. It never calls `dlopen`. The fixture implements only creation, release, a minimal command lifecycle and stereo gain. The native test loads this locally built fixture only. A tag, CPU match or `libc.so` dependency cannot establish runtime compatibility. See the [Android effect interface](https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h) and [Audio HAL](https://source.android.com/docs/core/audio/implement).
+The original research path remains available for authorized ELF libraries. The static tool uses GNU `readelf` and file reads. It inspects architecture, dependencies, symbol kind, export size, the legacy AELT tag and API version. It never calls `dlopen`. The fixture implements only creation, release, a minimal command lifecycle and stereo gain. The synthetic test loads this locally built fixture only. The optional [Galaxy backend](docs/galaxy.md) separately loads the original effect in an emulated ARM64 process. A tag, CPU match or `libc.so` dependency cannot establish runtime compatibility. See the [Android effect interface](https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h) and [Audio HAL](https://source.android.com/docs/core/audio/implement).
 
 ## Troubleshooting
 
@@ -168,7 +195,7 @@ The original research path remains available for authorized ELF libraries. The s
 | The WAV is quiet | The decoder preserves source levels without automatic dialogue normalization. Inspect signal peaks before applying gain. |
 | Ordinary 5.1 is rejected | Object mode expects JOC or TrueHD with an object presentation. Use the PCM sink for ordinary surround. |
 | A file is rejected at 96 kHz | The headerless object bus assumes 48 kHz. Resampling before object decoding would lose the encoded metadata. |
-| Uninstall | Stop any active sink, remove the executable and delete only the versioned oadec binary installed by `setup`. |
+| Uninstall | Run `global off`, stop temporary sinks, then remove the executable, the versioned oadec binary and any private runtime you installed. |
 
 ## Credits and contributions
 

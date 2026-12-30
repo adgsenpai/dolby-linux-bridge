@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install audio tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg libmysofa1
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libmysofa1 ladspa-sdk
       - run: python3 -m unittest discover -s tests -v
       - name: Build and test the release executable
         run: |

@@ -139,7 +139,7 @@ def pipeline(commands, generated=None):
                 child.wait()
 
 
-def run(path, index, output, speakers, sofa, target):
+def run(path, index, output, speakers, sofa, target, profile=None):
     commands = []
     generated = None
     if path is None:
@@ -155,7 +155,11 @@ def run(path, index, output, speakers, sofa, target):
     with output_file(output) as dest, tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         pcm = [*FF, "-xerror", "-f", "f32le", "-ar", "48000", "-channel_layout",
                "+".join(BUS), "-i", "pipe:0"]
-        if not speakers:
+        if profile:
+            from . import galaxy
+            commands.append([*galaxy.command(profile), "render"])
+            pcm = [*FF, "-xerror", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"]
+        elif not speakers:
             # Never interpolate a user path into FFmpeg's filter language.
             link = Path(tmp) / "hrtf.sofa"
             link.symlink_to(sofa.resolve(strict=True))

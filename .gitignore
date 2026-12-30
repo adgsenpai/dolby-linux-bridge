@@ -11,3 +11,9 @@ __pycache__/
 *.mka
 *.mkv
 *.sofa
+# Never commit device files or an assembled runtime.
+dax-default.xml
+linker64
+worker
+qemu-aarch64
+/galaxy/

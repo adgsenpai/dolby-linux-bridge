@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Linux smoke test with PipeWire 1.6 and WirePlumber 0.5. No hardware profile.
 set -eu
-if [ "$#" -ne 1 ]; then
-    echo "Usage: dbus-run-session -- bash tools/check-pipewire.sh /path/to/short-object-stream" >&2
+if [ "$#" -lt 1 ]; then
+    echo "Usage: dbus-run-session -- bash tools/check-pipewire.sh /path/to/short-object-stream [--galaxy]" >&2
     exit 2
 fi
 tmp=$(mktemp -d)
@@ -26,7 +26,7 @@ policy=$!
 sleep 0.7
 pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=null_sink media.class=Audio/Sink object.linger=true audio.position=[ FL FR ] }'
 sleep 0.3
-python3 -m bridge sink --target null_sink &
+python3 -m bridge sink --target null_sink "${@:2}" &
 bridge=$!
 sleep 1
 timeout 7 pw-record --target 0 --rate 48000 --channels 2 --sample-count 144000 "$tmp/test.wav" &

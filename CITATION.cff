@@ -5,10 +5,10 @@ authors:
   - family-names: Govindasamy
     given-names: Ashlin Darius
     website: "https://github.com/adgsenpai"
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-30
 repository-code: "https://github.com/adgsenpai/dolby-linux-bridge"
-url: "https://adgsenpai.github.io/dolby-linux-bridge/research.html"
+url: "https://adgsenpai.github.io/dolby-linux-bridge/galaxy.html"
 keywords:
   - spatial audio
   - binaural rendering

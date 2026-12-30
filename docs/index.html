@@ -16,15 +16,15 @@
 <body>
 <header class="wrap">
   <a class="brand" href="./"><img src="assets/signal.svg" width="36" height="36" alt="">Atmos Bridge</a>
-  <nav aria-label="Main"><a href="#install">Install</a><a href="research.html">Research</a><a class="repo" href="https://github.com/adgsenpai/dolby-linux-bridge">GitHub <span>↗</span></a></nav>
+  <nav aria-label="Main"><a href="#install">Install</a><a href="galaxy.html">Research</a><a class="repo" href="https://github.com/adgsenpai/dolby-linux-bridge">GitHub <span>↗</span></a></nav>
 </header>
 <main>
   <section class="hero wrap">
     <div class="intro">
-      <p class="kicker"><span class="led"></span> Experimental release &nbsp; / &nbsp; v0.1.0</p>
+      <p class="kicker"><span class="led"></span> Experimental release &nbsp; / &nbsp; v0.2.0</p>
       <h1>Spatial audio<br>on Linux<span>.</span></h1>
-      <p class="summary">Play local Dolby Atmos tracks through headphones or a 7.1.4 system. Route games and apps through a virtual PipeWire output.</p>
-      <div class="actions"><a class="primary" href="https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.1.0"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg> Download v0.1.0</a><a class="link" href="research.html">Read the research ↗</a></div>
+      <p class="summary">Play local Dolby Atmos tracks through headphones or a 7.1.4 system. Route desktop apps through PipeWire with optional Galaxy DAX3 processing.</p>
+      <div class="actions"><a class="primary" href="https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.2.0"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg> Download v0.2.0</a><a class="link" href="galaxy.html">Read the research ↗</a></div>
       <p class="byline">By <a href="https://github.com/adgsenpai">Ashlin Darius Govindasamy</a></p>
     </div>
     <div class="room">
@@ -73,7 +73,7 @@
         <div class="top"><span class="mono">Linux &nbsp; / &nbsp; Bash</span><button id="copy" type="button">Copy commands</button></div>
         <pre><code id="cmd">sudo apt install python3 ffmpeg libmysofa1 pipewire-bin curl
 base=https://github.com/adgsenpai/dolby-linux-bridge
-url=$base/releases/download/v0.1.0
+url=$base/releases/download/v0.2.0
 curl -fLO "$url/atmos-bridge" &amp;&amp; curl -fLO "$url/SHA256SUMS" &amp;&amp;
 sha256sum --ignore-missing -c SHA256SUMS &amp;&amp;
 chmod +x atmos-bridge &amp;&amp; ./atmos-bridge setup
@@ -87,11 +87,15 @@ chmod +x atmos-bridge &amp;&amp; ./atmos-bridge setup
     <div class="columns">
       <div><h3>Headphones</h3><p>Render objects to a virtual 7.1.4 room. A measured ear response turns the twelve channels into stereo.</p><code>./atmos-bridge play film.mkv</code></div>
       <div><h3>Speakers</h3><p>Write all twelve channels to a floating-point WAV. Use the track list to choose a stream for multilingual files.</p><code>./atmos-bridge render film.mkv room.wav --speakers</code></div>
-      <div><h3>Desktop audio</h3><p>Pick Atmos Bridge in your app’s audio settings. The virtual sink accepts PCM and disappears when you press Ctrl-C.</p><code>./atmos-bridge sink</code></div>
+      <div><h3>Desktop audio</h3><p>Set a persistent default for your Linux session. Run <strong>global off</strong> to restore the previous output.</p><code>./atmos-bridge global on</code></div>
     </div>
   </section>
   <section class="wrap study">
-    <div><p class="kicker"><span class="num">03</span> Lab notes</p><h2>Where did the sound go?</h2></div>
+    <div><p class="kicker"><span class="num">03</span> New research</p><h2>From a Galaxy<br>to PipeWire.</h2></div>
+    <div><p>An ARM64 audio effect running on x86-64 Linux. Compare two Dolby profiles across twelve channels. The adapter uses a private Galaxy runtime supplied separately.</p><a class="link" href="galaxy.html">See the DAX3 measurements ↗</a></div>
+  </section>
+  <section class="wrap study">
+    <div><p class="kicker"><span class="num">04</span> Lab notes</p><h2>Where did the sound go?</h2></div>
     <div><p>Two encodings of the same scene. One tone overhead, another moving between ears. See how the bridge handles E-AC-3 JOC and TrueHD Atmos at 48 kHz.</p><a href="research.html" class="link">Explore the measurements ↗</a></div>
   </section>
 </main>

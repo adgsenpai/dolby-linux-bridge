@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running a Galaxy Dolby effect on Linux — Ashlin Darius Govindasamy</title>
+<meta name="author" content="Ashlin Darius Govindasamy">
+<meta name="description" content="An ARM64 Android audio effect inside a Linux PipeWire graph. Five DAX3 profiles, measured impulse delay, and a twelve-channel listening test.">
+<link rel="icon" href="assets/signal.svg">
+<link rel="stylesheet" href="style.css">
+<script src="galaxy.js" defer></script>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="./"><img src="assets/signal.svg" width="36" height="36" alt="">Atmos Bridge</a>
+  <nav aria-label="Main"><a href="./#install">Install</a><a href="research.html">Note 01</a><a class="repo" href="https://github.com/adgsenpai/dolby-linux-bridge">GitHub <span>↗</span></a></nav>
+</header>
+<main>
+<article>
+  <p class="kicker"><span class="led"></span> Research note 02 &nbsp; / &nbsp; 30 Dec 2026</p>
+  <h1>Running a Galaxy Dolby effect on Linux<span>.</span></h1>
+  <p class="byline">By <a href="https://github.com/adgsenpai">Ashlin Darius Govindasamy</a> &nbsp; · &nbsp; Atmos Bridge v0.2.0</p>
+  <p class="lead">A Samsung Galaxy uses an ARM64 audio effect. My desktop runs x86-64 Linux. Could I unplug the phone, feed the original effect twelve channels of audio, and measure what came back?</p>
+  <p>Yes. The Dynamic and Movie profiles produced different stereo signals. But one result changed how I designed the desktop output. When sound came only from the top-left speaker, the right ear stayed silent.</p>
+  <figure>
+    <div class="plot-head"><h3>Where each channel landed</h3>
+      <select id="profile" aria-label="DAX3 measurement profile"><option value="dynamic">Dynamic</option><option value="movie">Movie</option></select>
+    </div>
+    <p>One input at a time · RMS amplitude · same scale for both profiles</p>
+    <div id="ear-chart" aria-live="polite">See the <a href="galaxy.json">per-channel results</a>.</div>
+    <figcaption>Each row shows one second of output. The centre signal reached both ears. The isolated low-frequency effects channel produced silence on this build.</figcaption>
+  </figure>
+
+  <h2>Finding a place to connect</h2>
+  <p>My <a href="research.html">first experiment</a> decoded two local Atmos streams to a 7.1.4 loudspeaker layout. This time I started one stage later, with the resulting PCM samples. Dolby’s <a href="https://github.com/DolbyLaboratories/gst-home-audio">Linux GStreamer plug-ins</a> require separately supplied proprietary libraries. I had access to a different implementation on a Galaxy phone.</p>
+  <p>With USB debugging authorized, I compared Android’s list of active audio effects with the symbols in readable system libraries. The phone exposed separate DAX3 and spatializer effects. I selected the DAX3 legacy library, which reported <code>DAX3_S_3.14.0.0_r1</code>. I left the phone’s software unchanged.</p>
+  <p>The <a href="https://android.googlesource.com/platform/hardware/libhardware/+/android16-release/include_all/hardware/audio_effect.h">Android effect interface</a> defines how a host creates an instance, issues commands, processes buffers and releases the instance. The exported <code>AELI</code> object gave me the function table. The effect descriptor supplied the identifier. I traced the profile, enable and content-processing commands through the library’s parameter dispatch and checked their replies and diagnostic messages.</p>
+
+  <h2>Getting the first sample through</h2>
+  <p>I wrote a small <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.2.0/native/android.c">ARM64 host</a> and ran it under <a href="https://www.qemu.org/docs/master/user/main.html">QEMU user-mode emulation</a>. A private directory supplied Android’s dynamic linker, Bionic, the effect’s library dependencies and its original tuning file. No Android system image, connected phone or remote audio server was needed during playback.</p>
+  <p>The host requested 48 kHz floating-point audio, the 7.1.4 channel mask <code>0x2d63f</code>, stereo output, and the wired-headphone endpoint. This combination tests what the library will accept. The phone’s own processing graph can use different stages and channel layouts.</p>
+  <p>I sent a half-scale impulse to the front-left channel after 12,000 silent frames. The largest sample appeared 768 frames later for every profile. At 48 kHz that is 16 ms. The peak changed with the profile. Several profiles shared a peak, so this test alone cannot distinguish all five.</p>
+  <table>
+    <thead><tr><th>Profile</th><th>Left peak</th><th>Delay</th></tr></thead>
+    <tbody>
+      <tr><td>Dynamic</td><td>0.472150</td><td>16 ms</td></tr>
+      <tr><td>Movie</td><td>0.445612</td><td>16 ms</td></tr>
+      <tr><td>Music</td><td>0.472150</td><td>16 ms</td></tr>
+      <tr><td>Voice</td><td>0.500241</td><td>16 ms</td></tr>
+      <tr><td>Game</td><td>0.500241</td><td>16 ms</td></tr>
+    </tbody>
+  </table>
+  <p>To check the end of an export, I placed the impulse on the last frame of a 481-frame file. That leaves one frame after the first 480-frame block. After warm-up, delay compensation and flushing, the export contained exactly 481 frames and the peak landed at index 480.</p>
+
+  <h2>Putting it on the desktop</h2>
+  <p>A <a href="https://docs.pipewire.org/page_module_filter_chain.html">PipeWire filter chain</a> runs in its own client. Its <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.2.0/native/galaxy.c">LADSPA adapter</a> interleaves twelve input planes into 10 ms packets. A local socket carries each packet to the emulated effect and returns a stereo block. The audio thread never waits for a reply. The adapter allows one block to fill and two more for scheduling. A late block can cause missing audio.</p>
+  <p>The buffer adds 30 ms to the measured 16 ms effect delay. The resulting 46 ms estimate excludes PipeWire scheduling, any additional spatial filters, the player and the physical device. This matters for games and live monitoring.</p>
+  <p>In an isolated PipeWire session I sent a synthetic E-AC-3 JOC scene through the decoder and connected all twelve ports. A recording of the downstream test sink reached integer peaks of 1453 and 1250. The direct adapter logged zero late reads over 300 blocks. A second run with SOFA before DAX3 reached 354 and 328, also with zero late reads over 300 blocks. These short tests check routing and signal flow. They cannot predict dropouts under sustained load.</p>
+  <p>I then selected the virtual output as the <a href="https://pipewire.pages.freedesktop.org/wireplumber/tools/wpctl.html">WirePlumber default</a>. Silent streams confirmed routing through native PipeWire and its PulseAudio compatibility service. Disabling the service restored the previous HDMI output and its volume. After re-enabling it, a service restart restored the bridge.</p>
+
+  <h2>What the result means</h2>
+  <p>This is a Linux host for one proprietary effect. It preserves the original ARM64 code. Local encoded playback still uses <a href="https://github.com/blast1see/oadec">oadec</a> to reconstruct objects. A stereo app still supplies only two channels of information.</p>
+  <p>The direct sweep showed a stereo downmix with profile-dependent processing. It did not demonstrate height localization, head tracking or a match to the phone’s full audio chain. For measured directional filtering I added <code>--spatialize</code>, which applies SOFA impulse responses before DAX3. The browser demo uses SOFA alone.</p>
+
+  <h2>Repeat the measurements</h2>
+  <p>The reference host ran Ubuntu 26.04 x86-64, PipeWire 1.6.2, Clang 21 and QEMU 10.2. The guest used a matching set of Android 17 ARM64 libraries. The public release contains the host and test sources. Each experimenter needs a compatible runtime they have permission to use.</p>
+  <div class="terminal"><pre><code>python3 -m research.galaxy &gt; local.json
+python3 -m unittest discover -s tests -v</code></pre></div>
+  <p><a href="galaxy.json">Reference measurements</a> · <a href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.2.0/research/galaxy.py">Measurement code</a> · <a href="research.html">Earlier object test</a></p>
+  <a class="primary" href="https://github.com/adgsenpai/dolby-linux-bridge/blob/v0.2.0/docs/galaxy.md">Read the setup guide ↗</a>
+</article>
+</main>
+<footer class="wrap"><p>Independent research by Ashlin Darius Govindasamy. No Dolby affiliation or certification.</p><a href="./">Listening room ↗</a></footer>
+</body>
+</html>
