@@ -109,7 +109,7 @@ static const char *const names[PORTS] =
 static const LADSPA_PortRangeHint hints[PORTS] = {0};
 static const LADSPA_Descriptor descriptor = {
     .UniqueID = 71448, .Label = "atmos_bridge_galaxy", .Name = "Atmos Bridge Galaxy",
-    .Maker = "Ashlin Darius Govindasamy", .Copyright = "All rights reserved",
+    .Maker = "Ashlin Darius Govindasamy", .Copyright = "MIT",
     .PortCount = PORTS, .PortDescriptors = ports, .PortNames = names,
     .PortRangeHints = hints, .instantiate = create, .connect_port = connect_port,
     .activate = report_latency, .run = run, .cleanup = cleanup, .Properties = LADSPA_PROPERTY_INPLACE_BROKEN

@@ -210,3 +210,7 @@ The original research path remains available for authorized ELF libraries. The s
 - [FFmpeg](https://ffmpeg.org/ffmpeg-filters.html#sofalizer), [libmysofa](https://github.com/hoene/libmysofa) and [PipeWire](https://docs.pipewire.org/page_module_filter_chain.html) provide media and audio infrastructure.
 - The demo and reference run use [MIT KEMAR measurements](https://sound.media.mit.edu/resources/KEMAR.html) by Bill Gardner and Keith Martin, MIT Media Lab. Fonts are [Inter Tight](docs/assets/inter-license.txt) and [IBM Plex Mono](docs/assets/plex-license.txt) under the SIL Open Font License.
 - Report bugs with your distribution, architecture, `doctor` output, stream metadata and steps to reproduce. Redact personal paths. Please keep proprietary binaries, firmware and commercial audio out of issues and pull requests.
+
+## License
+
+The code and documentation in this repository are [MIT licensed](LICENSE). The bundled fonts keep their own SIL Open Font License ([Inter Tight](docs/assets/inter-license.txt), [Plex](docs/assets/plex-license.txt)). oadec, PipeWire, QEMU and the KEMAR measurements are separate works with their own terms. MIT here grants no rights to Dolby or Samsung software, which this project does not include.
