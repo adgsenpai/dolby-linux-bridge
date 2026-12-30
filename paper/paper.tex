@@ -1,0 +1,292 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,microtype,xcolor,pgfplots}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\providecommand{\doi}[1]{\href{https://doi.org/#1}{doi:\nolinkurl{#1}}}
+\usepackage{aliascnt}
+\usepackage[nameinlink,capitalise]{cleveref}
+\pgfplotsset{compat=1.18}\setcounter{MaxMatrixCols}{12}
+\hypersetup{pdftitle={Porting Dolby Atmos Playback to Linux},pdfauthor={Ashlin Darius Govindasamy}}
+\newtheorem{theorem}{Theorem}[section]
+\newaliascnt{lemma}{theorem}\newtheorem{lemma}[lemma]{Lemma}\aliascntresetthe{lemma}
+\newaliascnt{proposition}{theorem}\newtheorem{proposition}[proposition]{Proposition}\aliascntresetthe{proposition}
+\newaliascnt{corollary}{theorem}\newtheorem{corollary}[corollary]{Corollary}\aliascntresetthe{corollary}
+\theoremstyle{definition}
+\newaliascnt{definition}{theorem}\newtheorem{definition}[definition]{Definition}\aliascntresetthe{definition}
+\newaliascnt{assumption}{theorem}\newtheorem{assumption}[assumption]{Assumption}\aliascntresetthe{assumption}
+\theoremstyle{remark}
+\newaliascnt{remark}{theorem}\newtheorem{remark}[remark]{Remark}\aliascntresetthe{remark}
+\crefname{assumption}{Assumption}{Assumptions}
+\DeclareMathOperator{\rank}{rank}\DeclareMathOperator{\spn}{span}
+\newcommand{\R}{\mathbb R}\newcommand{\C}{\mathbb C}
+\newcommand{\norm}[1]{\lVert#1\rVert}\newcommand{\abs}[1]{\lvert#1\rvert}
+\newcommand{\ip}[2]{\langle#1,#2\rangle}\newcommand{\code}[1]{\texttt{#1}}
+\title{\bfseries Porting Dolby Atmos Playback to Linux:\\[2pt]
+\large Operator Model, Latency Bounds and Measurements of a PipeWire Bridge\\ Hosting an Android DAX3 Effect}
+\author{Ashlin Darius Govindasamy\\ \normalsize ADGSTUDIOS\\ \normalsize\url{https://github.com/adgsenpai}}
+\date{30 December 2026\\ \small Preprint, version 1. Not peer reviewed.}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent Desktop Linux has no vendor-supported path for Dolby Atmos headphone rendering. We describe and analyse \emph{Atmos Bridge}, a system with public source code that plays local E-AC-3 JOC and TrueHD Atmos files through an independent decoder, exposes a persistent 7.1.4 PipeWire output, and can host a user-supplied ARM64 Android DAX3 audio effect on x86-64 Linux through user-mode emulation. We model the signal path as a composition of linear operators and the emulated effect as a server in a max-plus recursion. The model explains the measurements closely. In the tested configuration the effect acts on 7.1.4 input as a rank-two downmix in which side, rear and height channels on one side have identical columns, so height cannot be recovered from its output. Placing measured head-related filters before the effect removes this degeneracy: the eight surround and height responses become linearly independent with condition number $4.0$ on the test signal. With one fitted scalar gain, the model predicts all 18 surround and low-frequency levels to within $0.0004$\,dB, and all 16 arrival times to the sample. We prove that the transport delay is $(\delta+1)F+D$ frames, which gives exactly the measured $32$\,ms and $46$\,ms for block sizes $256$ and $480$, and we give a necessary and sufficient condition for dropout-free operation. No proprietary code is distributed, no equivalence to a licensed renderer is claimed, and no listening test was performed.
+\end{abstract}
+\noindent\textbf{Keywords:} spatial audio, object-based audio, binaural rendering, PipeWire, Linux, dynamic binary translation, max-plus algebra, real-time systems.
+
+\section{Introduction}
+Object-based audio transmits sources with positional metadata and leaves rendering to the playback device \cite{herre2015}. For Dolby Atmos in consumer files, objects are carried either in Enhanced AC-3 with joint object coding (JOC) \cite{ts102366,ts103420} or in TrueHD. On Windows and Android, rendering for headphones is performed by platform components. Linux distributions ship none. A user can decode the channel bed, but the object layer and any headphone processing are lost.
+
+This paper reports how far an independent implementation can close that gap, and what can be proved about the result. The system, \emph{Atmos Bridge} v0.3.0 \cite{bridge}, has three parts: a file path that hands the undecoded stream to the external decoder \code{oadec} \cite{oadec}, a virtual 7.1.4 output for desktop applications based on PipeWire \cite{pipewire}, and an optional host for an original Android effect that the user extracts from their own device. The decoder and its object renderer are upstream work by others. Our contributions are:
+\begin{enumerate}\setlength\itemsep{1pt}
+\item a linear operator model of the bus, the direct effect and the selective surround mode, with rank, kernel and conditioning results (\cref{sec:operators});
+\item a validation of that model against loopback measurements with a single fitted parameter (\cref{sec:validation});
+\item an asynchronous block transport between a real-time audio thread and an emulated guest, with an exact delay formula, a necessary and sufficient dropout condition in max-plus form, and a recovery guarantee (\cref{sec:transport});
+\item the format and ABI analysis that makes the port possible, with quantified reliability of bitstream markers (\cref{sec:formats}).
+\end{enumerate}
+
+\begin{figure}[t]\centering\small
+\begin{tikzpicture}[b/.style={draw,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},>=Stealth,node distance=5mm and 6mm]
+\node[b](f){local file};
+\node[b,right=of f](d){packet copy\\+ \code{oadec}};
+\node[b,right=of d](bus){7.1.4 bus\\$x\in\R^{12}$};
+\node[b,below=of d](app){desktop\\application};
+\node[b,right=of bus](h){HRTF bank,\\LFE filter};
+\node[b,right=of h](a){LADSPA\\adapter};
+\node[b,right=of a](q){DAX3 in\\QEMU};
+\node[b,below=of a](o){stereo\\output};
+\draw[->](f)--(d);\draw[->](d)--(bus);\draw[->](app)-|(bus);\draw[->](bus)--(h);\draw[->](h)--(a);
+\draw[<->](a)--(q);\draw[->](a)--(o);
+\draw[->](bus.north)--++(0,.45)-|node[pos=.25,above]{direct mode; FL, FR, FC in surround mode}(a.north);
+\end{tikzpicture}
+\caption{Signal path with the Galaxy backend. Without it, the bus feeds a binaural filter bank whose output goes straight to the device.}\label{fig:path}
+\end{figure}
+
+\section{Formats and binary interface}\label{sec:formats}
+\subsection{Detecting an object layer}
+In E-AC-3, frames start with the synchronisation word \code{0x0B77} and carry an explicit size. Object metadata and JOC data are payloads of an EMDF container, introduced by the 16-bit word \code{0x5838}, which need not be byte aligned. In the first frame of our fixture it starts at bit 6178, that is, two bits past a byte boundary. A bytewise search misses it, so the scanner tests every bit offset. This has a cost.
+\begin{proposition}[False markers]\label{prop:sync}
+In $n\ge16$ independent uniform bits the expected number of occurrences of a fixed 16-bit word is $(n-15)2^{-16}$, and the probability of at least one is at most that value.
+\end{proposition}
+\begin{proof}
+Each of the $n-15$ offsets matches with probability $2^{-16}$. Use linearity of expectation and the union bound, neither of which needs independence between overlapping offsets.
+\end{proof}
+For a 1536-byte frame this is $0.19$ expected false markers per frame, so a marker alone is weak evidence. The scanner therefore accepts a frame only if the length-delimited payload directory that follows parses to its terminator without overrun and contains nonempty entries for both object metadata (identifier 11) and JOC (identifier 14). For TrueHD it checks major synchronisation units for four substreams and the spatial presentation bit. The result was 63 of 63 frames and 22 of 22 major units on the two object fixtures, and no hits on plain 5.1 controls.
+
+\subsection{Reading an Android effect without running it}
+A legacy Android effect library exports a data object \code{AELI} with a tag, a version and function pointers \cite{aosp}. Before executing anything, a static probe reads this object from the ELF file.
+\begin{lemma}[Address translation]\label{lem:elf}
+Let a \code{PT\_LOAD} segment have file offset $o$, virtual address $\nu$ and file size $\ell$. A datum of $k$ bytes at virtual address $a$ is file-backed by this segment iff $0\le a-\nu\le\ell-k$, and it then starts at file offset $o+(a-\nu)$.
+\end{lemma}
+\begin{proof}
+The loader maps file bytes $[o,o+\ell)$ to $[\nu,\nu+\ell)$ by translation. The interval $[a,a+k)$ lies in the image iff the stated inequality holds.
+\end{proof}
+On LP64 the prefix through the descriptor callback occupies $4+4+5\cdot8=48$ bytes. A library may have the right tag and a shorter export, so the probe checks the size as well. Matching tag, architecture and size are necessary but not sufficient for the library to run.
+
+\subsection{Hosting}
+The effect is an AArch64 library linked against Android's Bionic C library. A small freestanding guest program loads it under Android's own dynamic linker inside QEMU user-mode emulation \cite{bellard2005}. The guest creates the effect, configures 48\,kHz float input with the 7.1.4 channel mask and stereo output, selects the wired-headphone endpoint and a profile, and then processes fixed blocks. The adapter in the PipeWire graph is native code. User-mode emulation is not a sandbox: the guest runs with the user's permissions.
+
+\section{Operator model}\label{sec:operators}
+\subsection{Bus and notation}
+Order the bus channels as FL, FR, FC, LFE, BL, BR, SL, SR, TFL, TFR, TBL, TBR, and let $x[n]\in\R^{12}$. For finitely supported impulse responses write $(h*x)[n]=\sum_kh[k]x[n-k]$. An object renderer forms the bus from $N$ sources by $x[n]=G[n]\,s[n]$ with a gain matrix $G[n]\in\R^{12\times N}$, for example by amplitude panning \cite{pulkki1997}. Everything after the bus depends on the objects only through $x$.
+
+\subsection{The direct effect}
+\begin{assumption}\label{ass:lti}
+At the test levels, the effect acts as $y[n]=g\,D\,x[n-\Delta]$ with a scalar $g$, a constant $D\in\R^{2\times12}$ and a delay $\Delta$.
+\end{assumption}
+DAX3 is in general adaptive, so this is a hypothesis about an operating point and is tested in \cref{sec:validation}. The measured columns of $D$, normalised by the front channels, are to three decimals
+\begin{equation}\label{eq:D}
+D=\begin{pmatrix}
+1&0&\eta&0&\eta&0&\eta&0&\eta&0&\eta&0\\
+0&1&\eta&0&0&\eta&0&\eta&0&\eta&0&\eta\end{pmatrix},\qquad \eta=\tfrac1{\sqrt2}.
+\end{equation}
+\begin{theorem}[Collapse of height]\label{thm:kernel}
+Let $D$ be given by \eqref{eq:D}. Then $DD^\top=\begin{psmallmatrix}7/2&1/2\\1/2&7/2\end{psmallmatrix}$, the singular values are $2$ and $\sqrt3$, $\rank D=2$ and $\dim\ker D=10$. The kernel contains $e_{\mathrm{LFE}}$ and all differences $e_i-e_j$ of channels within $\{\mathrm{BL,SL,TFL,TBL}\}$ and within $\{\mathrm{BR,SR,TFR,TBR}\}$. Consequently, under \cref{ass:lti}, no processing of $y$ can determine whether a signal was sent to a side, rear or height channel of the same side, nor whether the LFE channel was active.
+\end{theorem}
+\begin{proof}
+The squared row norms are $1+5\eta^2=\frac72$ and the inner product of the rows is $\eta^2=\frac12$. The eigenvalues are $\frac72\pm\frac12$. The rank is two and the nullity follows. The listed vectors are annihilated by inspection of the columns. If $k\in\ker D$ then $x$ and $x+k\,s$ give the same $y$ for every scalar signal $s$, so no function of $y$ separates them.
+\end{proof}
+The measured matrix has singular values $1.99992$ and $1.73205$. The theorem concerns the effect as hosted here. A phone's complete audio chain may contain further stages, such as a separate spatialiser, that we did not host.
+
+\begin{remark}
+A rank bound alone is not the problem. Any stereo renderer has two outputs, so at one instant a kernel of dimension at least ten is unavoidable. What matters is whether different channels produce different \emph{waveforms over time}. In \eqref{eq:D} they do not, because the operator has no memory apart from a common delay.
+\end{remark}
+
+\subsection{Selective surround}
+Let $\mathcal S$ be the eight surround and height channels. The surround mode leaves FL, FR and FC to the effect, and feeds its two front inputs with
+\begin{equation}\label{eq:surround}
+z_e=x_{F e}+\sqrt{0.1}\;b*x_{\mathrm{LFE}}+\tfrac12\sum_{c\in\mathcal S}h_{c,e}*x_c,\qquad e\in\{L,R\},
+\end{equation}
+where $h_{c,e}$ is the measured head-related impulse response for the nominal direction of $c$, including its propagation delay, and $b$ is a second-order Butterworth low-pass filter at 120\,Hz. The responses are the MIT KEMAR set \cite{gardner1995}, read through libmysofa \cite{libmysofa}. The use of such filters is standard binaural practice \cite{moller1992,blauert1996,algazi2001}.
+
+For a test signal $u$ with finite energy, let $\phi_c=(h_{c,L}*u,\;h_{c,R}*u)\in\ell^2\oplus\ell^2$ be the two-ear response of channel $c$, and $\hat\phi_c=\phi_c/\norm{\phi_c}$.
+\begin{proposition}[Pairwise separation]\label{prop:pair}
+For unit vectors with $\ip{\hat\phi_c}{\hat\phi_{c'}}=\rho$, the Gram matrix has eigenvalues $1\pm\rho$. The pair is linearly independent iff $\abs\rho<1$, and
+\[
+\norm{\alpha\hat\phi_c-\beta\hat\phi_{c'}}^2\ge(1-\abs\rho)(\alpha^2+\beta^2).
+\]
+\end{proposition}
+\begin{proof}
+The Gram matrix is $\begin{psmallmatrix}1&\rho\\\rho&1\end{psmallmatrix}$. The quadratic form at $(\alpha,-\beta)$ is bounded below by the smallest eigenvalue \cite{hornjohnson}.
+\end{proof}
+\begin{proposition}[Joint separation]\label{prop:joint}
+Let $\Phi=[\hat\phi_c]_{c\in\mathcal S}$ have smallest singular value $\sigma_8>0$. Then the map from channel amplitudes $\alpha\in\R^8$ to ear signals is injective, and an error $e$ in the ear signals changes the least-squares estimate of $\alpha$ by at most $\norm e/\sigma_8$.
+\end{proposition}
+\begin{proof}
+$\Phi^+=(\Phi^\top\Phi)^{-1}\Phi^\top$ exists and $\norm{\Phi^+}_2=1/\sigma_8$ \cite{golub2013}.
+\end{proof}
+In direct mode the pair (SL, TFL) has $\rho=1$ and \cref{prop:pair} gives no separation. In surround mode the measured left-ear correlation is $-0.287$. For the test burst and the two-ear responses, $\Phi$ has singular values between $0.435$ and $1.746$ and condition number $4.01$. All eight channels are thus distinguishable in the signal, and stably so. This is a statement about signals. Whether a listener \emph{perceives} elevation with non-individual filters is a separate question that we did not test.
+
+\begin{lemma}[Headroom]\label{lem:headroom}
+For $\norm{x_c}_\infty\le X$ on FL, FR, FC and $\mathcal S$ and silent LFE, each output of the surround mode is bounded by
+$g\bigl(1+\eta+\frac12\sum_{c\in\mathcal S}\norm{h_{c,e}}_1\bigr)X$.
+\end{lemma}
+\begin{proof}
+Apply Young's inequality $\norm{h*x}_\infty\le\norm h_1\norm x_\infty$ and the triangle inequality to \eqref{eq:surround}, then $D$.
+\end{proof}
+With the KEMAR responses the bracket evaluates to $27.8$. The bound is attained only by signals matched to all filters at once and is very conservative, but it shows that clipping is possible in principle. The adapter clamps its output to $[-1,1]$.
+
+\section{Asynchronous transport}\label{sec:transport}
+The audio thread must never wait for the emulator. The adapter collects $F$ frames, sends them as one packet over a sequenced-packet socket without blocking, and plays blocks that have returned. We index blocks by $k\ge0$. An \emph{exchange} $k$ happens when input block $k$ is complete. It first receives, while the number of outstanding blocks is at least $\delta$, and then sends block $k$. The received block is played over the next $F$ frames.
+
+\begin{theorem}[Exact delay]\label{thm:delay}
+If every receive succeeds, then output block $k$ is obtained in exchange $k+\delta$, and the transport delays the signal by exactly $(\delta+1)F$ frames. With an effect of internal delay $D_e$, the total is
+\begin{equation}\label{eq:delay}
+\Delta=(\delta+1)F+D_e .
+\end{equation}
+\end{theorem}
+\begin{proof}
+Before exchange $k$, let $p_k$ be the number of outstanding blocks. $p_0=0$. For $k<\delta$ nothing is received and $p_{k+1}=p_k+1$, so $p_\delta=\delta$. From then on each exchange receives one block, which lowers the count to $\delta-1$, and sends one, so $p_k=\delta$ for $k\ge\delta$. Blocks return in order, hence exchange $k+\delta$ receives block $k$. Input frame $kF+i$, $0\le i<F$, belongs to block $k$. Exchange $k+\delta$ occurs after $(k+\delta+1)F$ frames, so this frame is played at position $(k+\delta+1)F+i$.
+\end{proof}
+The host uses $\delta=2$, and an impulse test of the effect gives $D_e=768$. For $F=256$, \eqref{eq:delay} gives $1536$ frames or $32.0$\,ms at 48\,kHz. For the older $F=480$ it gives $2208$ frames or $46.0$\,ms. Both equal the measured values exactly (\cref{sec:validation}).
+
+\subsection{Dropout condition}
+Let $a_k$ be the time of exchange $k$, $c_k>0$ the time the guest needs for block $k$, including transfer, and $f_k$ the time its result is available. The guest is a first-in first-out single server, so
+\begin{equation}\label{eq:lindley}
+f_k=\max(f_{k-1},a_k)+c_k,\qquad f_{-1}=-\infty,
+\end{equation}
+which is Lindley's recursion \cite{lindley1952}. In max-plus notation, with $\oplus=\max$ and $\otimes=+$, it is the linear system $f_k=c_k\otimes f_{k-1}\oplus c_k\otimes a_k$ \cite{baccelli1992}.
+\begin{theorem}[Dropout-free operation]\label{thm:dropout}
+Every receive succeeds if and only if $f_k\le a_{k+\delta}$ for all $k$. If exchanges are periodic, $a_k=kT$ with $T=F/f_s$, this is equivalent to
+\begin{equation}\label{eq:cond}
+\max_{0\le j\le k}\;\sum_{i=j}^{k}(c_i-T)\le(\delta-1)T\qquad\text{for all }k .
+\end{equation}
+It holds in particular if the load satisfies $\sum_{i=j}^kc_i\le\beta+\varrho(k-j+1)T$ for all $j\le k$ with $\varrho\le1$ and $\beta+\varrho T\le\delta T$.
+\end{theorem}
+\begin{proof}
+By \cref{thm:delay} block $k$ is requested at exchange $k+\delta$, which gives the first claim by induction up to the first failure. Unrolling \eqref{eq:lindley}, $f_k=\max_{j\le k}\bigl(a_j+\sum_{i=j}^kc_i\bigr)$. With $a_j=jT$ the condition $f_k\le(k+\delta)T$ reads $\sum_{i=j}^kc_i-(k-j)T\le\delta T$ for all $j\le k$. Subtracting $T$ from both sides gives \eqref{eq:cond}. For the last claim, with $m=k-j$, $\beta+\varrho(m+1)T-mT=\beta+\varrho T-m(1-\varrho)T\le\beta+\varrho T$.
+\end{proof}
+The last statement is the usual burst and rate characterisation of network calculus \cite{cruz1991,leboudec2001}. For $F=256$, $T=5.33$\,ms. A single isolated block may take up to $\delta T=10.67$\,ms, and the average must stay below $T$. Smaller blocks reduce delay but leave a smaller absolute reserve for scheduling jitter.
+
+\begin{proposition}[Larger graph quanta]\label{prop:quantum}
+Suppose the audio graph runs in callbacks of at most $n$ frames, so that several exchanges may happen at the same instant, and let $\delta\ge\lceil n/F\rceil+1$. Then exchange $k+\delta$ always occurs in a strictly later callback than exchange $k$.
+\end{proposition}
+\begin{proof}
+A callback of at most $n$ frames completes at most $\lceil n/F\rceil$ blocks. If exchanges $k$ and $k+\delta$ were in the same callback, it would contain $\delta+1>\lceil n/F\rceil$ exchanges.
+\end{proof}
+Without this property a block could be requested in the callback that sent it, and the guest would have no time at all. The adapter raises $\delta$ to this value when it sees a larger callback, so the reported delay grows with the quantum.
+
+\begin{proposition}[Recovery]\label{prop:recover}
+After any number of failed receives, provided the socket has not been closed, the first exchange $k$ at which all outstanding blocks up to $k-\delta$ are available restores $p=\delta$. The block it plays is block $k-\delta$, so the delay is again $(\delta+1)F$.
+\end{proposition}
+\begin{proof}
+Before exchange $k$, blocks $0,\dots,k-1$ have been sent. The receive loop runs until $\delta-1$ remain outstanding, that is, until block $k-\delta$ has been received, and it retains the last one. Sending block $k$ gives $p=\delta$.
+\end{proof}
+Late blocks are discarded rather than queued, so an overload causes a gap but no permanent drift. If fourteen blocks are outstanding the adapter closes the connection, and the supervising service restarts the graph.
+
+\section{Measurement}\label{sec:validation}
+\subsection{Tone analysis of object motion}
+Two public synthetic fixtures \cite{oadec} encode the same two-second scene, one per codec. A 1320\,Hz source moves from left to right, and an 880\,Hz source is placed overhead. Levels are computed from the projection $X(f)=\sum_{n<N}x[n]e^{-2\pi ifn/f_s}$ on windows of $N=4800$ samples.
+\begin{lemma}\label{lem:tone}
+If $f$, $f'$ and $f\pm f'$ are integer multiples of $f_s/N$, with $f\pm f'$ not multiples of $f_s$, then a stationary real sinusoid at $f'$ contributes exactly zero to $X(f)$.
+\end{lemma}
+\begin{proof}
+The sinusoid is a combination of $e^{\pm2\pi if'n/f_s}$. Each product with $e^{-2\pi ifn/f_s}$ is $\zeta^n$ for an $N$-th root of unity $\zeta\ne1$, and $\sum_{n<N}\zeta^n=0$.
+\end{proof}
+Here $f_s/N=10$\,Hz and both tones qualify, so no window function \cite{harris1978} is needed for stationary segments. While a source moves, its gain varies within the window and small leakage is possible.
+
+\Cref{tab:objects} and \cref{fig:ild} show that the authored motion survives both codecs and the binaural stage. The left ear leads by about 6\,dB at the start, and the right ear by about 2.5\,dB at the end. At 0.1--0.2\,s essentially all 880\,Hz power is in the four height channels of the 7.1.4 render.
+
+\begin{table}[t]\centering\small
+\caption{Reference run on the synthetic object scene. Ear difference is left minus right at 1320\,Hz.}\label{tab:objects}
+\begin{tabular}{lrr}\toprule
+& E-AC-3 JOC & TrueHD\\\midrule
+Object markers found & 63 / 63 frames & 22 / 22 major units\\
+Channels reported without objects & 6 & 8\\
+7.1.4 frames per channel & 96\,512 & 96\,000\\
+Share of 880\,Hz power in height channels & 1.00000 & 1.00000\\
+Ear difference, 0.1--0.2\,s & $+5.97$\,dB & $+5.97$\,dB\\
+Ear difference, 1.8--1.9\,s & $-2.43$\,dB & $-2.61$\,dB\\\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]\centering
+\begin{tikzpicture}
+\begin{axis}[width=.78\linewidth,height=5.6cm,xlabel={window start (s)},ylabel={left $-$ right (dB)},grid=major,grid style={gray!20},legend style={font=\small,draw=none},xmin=0,xmax=1.95]
+\addplot[mark=o,thick,blue!70!black] coordinates {(0,5.93)(.1,5.97)(.2,5.97)(.3,5.96)(.4,5.83)(.5,3.04)(.6,2.61)(.7,2.61)(.8,2.61)(.9,2.59)(1,.48)(1.1,0)(1.2,0)(1.3,0)(1.4,-.09)(1.5,-1.96)(1.6,-2.43)(1.7,-2.43)(1.8,-2.43)(1.9,-2.82)};
+\addplot[mark=x,thick,orange!85!black] coordinates {(0,6)(.1,5.97)(.2,5.97)(.3,5.97)(.4,5.83)(.5,3.05)(.6,2.61)(.7,2.61)(.8,2.61)(.9,2.59)(1,.48)(1.1,0)(1.2,0)(1.3,0)(1.4,-.09)(1.5,-1.95)(1.6,-2.43)(1.7,-2.53)(1.8,-2.61)(1.9,-2.99)};
+\legend{E-AC-3 JOC,TrueHD}
+\end{axis}
+\end{tikzpicture}
+\caption{Interaural level difference of the moving 1320\,Hz source after binaural rendering.}\label{fig:ild}
+\end{figure}
+
+\subsection{Loopback protocol}
+The desktop path was measured in a private PipeWire server with a null output, on Ubuntu 26.04 (x86-64), PipeWire 1.6.2 and QEMU 10.2, with a runtime that reports \code{DAX3\_S\_3.14.0.0\_r1}, using its \emph{dynamic} profile. Each channel in turn received a single-sample impulse of amplitude $0.25$ and, 50\,ms later, a 200\,ms burst: seeded uniform noise with a squared-sine envelope, or a 65\,Hz tone with the same envelope for LFE. The input and output monitors were recorded together, so delays are relative and free of clock offset. The measured delay includes the adapter and the effect. It excludes the application's buffers and the hardware. Repeating the run for this paper reproduced every stored value, with 1314 blocks processed per mode and no late receive in either mode.
+
+\subsection{One-parameter validation}
+We fit $g$ from the front-left level alone, obtaining $g=0.94430$. Everything else in \eqref{eq:surround} is then fixed by the published filter data and the design constants. \Cref{tab:model} compares prediction and measurement.
+\begin{table}[t]\centering\small
+\caption{Selective surround: RMS level per ear, predicted by \eqref{eq:surround} with one fitted scalar, and measured. Right-side channels mirror the left and agree equally well. Offsets are the peak position in frames after the common delay.}\label{tab:model}
+\begin{tabular}{lrrrrrr}\toprule
+& \multicolumn{2}{c}{Left ear RMS} & \multicolumn{2}{c}{Right ear RMS} & \multicolumn{2}{c}{Offset (L, R)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Channel & predicted & measured & predicted & measured & predicted & measured\\\midrule
+SL & .0376635 & .0376628 & .0101613 & .0101609 & 40, 74 & 40, 74\\
+BL & .0225958 & .0225952 & .0111685 & .0111683 & 46, 59 & 46, 59\\
+TFL & .0266577 & .0266569 & .0120583 & .0120580 & 42, 50 & 42, 50\\
+TBL & .0202566 & .0202561 & .0110253 & .0110250 & 43, 52 & 43, 52\\
+LFE & .0148833 & .0148839 & .0148833 & .0148839 & --- & ---\\\bottomrule
+\end{tabular}
+\end{table}
+The largest deviation over all 18 values is $0.00036$\,dB. All 16 peak offsets agree exactly. The predicted left-ear correlations are $-0.28726$ for (SL, TFL) and $0.61458$ for (TFL, TBL), against measured $-0.28727$ and $0.61457$. An independent check comes from the offline worker: an impulse of $0.5$ produced a peak of $0.4721501$, a gain of $0.94430$.
+
+These results support \cref{ass:lti} for this build, profile and signal level. In this regime the effect is a static downmix with a flat gain of $-0.50$\,dB and a delay of 768 frames. We do not conclude that it is linear in general. Level-dependent processing may start at higher levels or with other content, and other profiles have other gains: the same impulse gave peak ratios of $0.891$ for \emph{movie} and $1.000$ for \emph{voice} and \emph{game}.
+
+\begin{table}[t]\centering\small
+\caption{Direct and selective surround mode compared.}\label{tab:modes}
+\begin{tabular}{lrr}\toprule
+& Direct & Surround\\\midrule
+Correlation SL vs.\ TFL, left ear & $1.000$ & $-0.287$\\
+Correlation TFL vs.\ TBL, left ear & $1.000$ & $0.615$\\
+LFE level, each ear (RMS) & $0$ & $0.0149$\\
+FL, FR, FC levels & reference & identical\\
+Front-channel delay, $F=256$ & 32.0\,ms & 32.0\,ms\\
+Front-channel delay, $F=480$ & 46.0\,ms & not measured\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+The direct port succeeds technically: the original effect runs and its output is reproducible. The analysis shows that this alone does not deliver spatial audio, since the hosted effect folds height into the sides and drops LFE. The useful design is the hybrid one, where standard head-related filtering supplies the missing distinctions and the effect is left to process the front channels unchanged. The same analysis shows that in the tested regime the effect contributes little beyond gain and downmix, so users without a compatible device lose little by using the filter bank alone. That conclusion is limited to the levels and signals tested.
+
+\paragraph{Limitations.} The object results use two short synthetic streams. We did not test commercial content, long sessions, physical 7.1.4 loudspeakers, other firmware or other host architectures. There was no comparison with a licensed renderer and no listening test. The latency model covers the transport, not device buffers. An application that sends only stereo carries no object information, and the bridge cannot restore it. Head tracking and video synchronisation are not implemented.
+
+\paragraph{Legal and ethical note.} The software contains no Dolby or Samsung code, firmware or tuning data. The optional backend requires files that users obtain from a device they are authorised to use, and local law and licence terms may restrict this. The system handles only local, unencrypted files and does not circumvent content protection. Dolby, Dolby Atmos and DAX are trademarks of Dolby Laboratories, and Galaxy is a trademark of Samsung Electronics. They are used here only for identification. This work is independent, and neither affiliated with nor certified by these companies.
+
+\section{Conclusion}
+Local Atmos files can be played on Linux with object motion preserved through to the headphones, and an unmodified Android effect can run in a desktop audio graph with a delay that is known exactly in advance. A linear model with one free parameter accounts for the measured levels to within a thousandth of a decibel. It also shows what the effect cannot do by itself, and why filtering before it is necessary. Listening tests and measurements at higher signal levels are the most important open tasks.
+
+\section*{Data and code availability}
+Source code, tests, raw measurements and the model script \code{research/model.py} are at\\ \url{https://github.com/adgsenpai/dolby-linux-bridge}.\\ Project pages: \url{https://adgsenpai.github.io/dolby-linux-bridge/}. The raw loopback data are \code{docs/desktop.json} and \code{docs/desktop-480.json}.
+\section*{Acknowledgements}
+The object decoder, its renderer and the test fixtures are the work of the \code{oadec} author (blast1see). The head-related responses were measured by Bill Gardner and Keith Martin at the MIT Media Lab.
+\section*{Use of AI tools}
+An AI assistant was used to help prepare the modelling code, derivations and text of this manuscript.
+\section*{Competing interests}
+The author develops the software described here and declares no other competing interests. No external funding was received.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
