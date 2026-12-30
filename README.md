@@ -4,7 +4,7 @@
 [![Download v0.3.0](https://img.shields.io/badge/download-v0.3.0-f54a1c)](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.3.0)
 [![Linux](https://img.shields.io/badge/Linux-PipeWire-20211d)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
-**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/desktop.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.3.0)**
+**[Try the headphone test](https://adgsenpai.github.io/dolby-linux-bridge/) · [Read the research](https://adgsenpai.github.io/dolby-linux-bridge/desktop.html) · [Download the release](https://github.com/adgsenpai/dolby-linux-bridge/releases/tag/v0.3.0) · [How it was built](https://adgstudios.co.za/blog/dolby-atmos-linux-headphones-pipewire)**
 
 [![Atmos Bridge. Spatial audio on Linux with an interactive twelve-speaker headphone test.](docs/assets/preview.png)](https://adgsenpai.github.io/dolby-linux-bridge/)
 
