@@ -1,6 +1,10 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+/* Fixture-only implementation UUID, in native ABI byte order. */
+static const uint8_t fixture_uuid[16] = {0};
 typedef struct { size_t frames; float *samples; } buffer;
 typedef struct iface **handle;
 struct iface {
@@ -34,8 +38,10 @@ static int32_t process(handle h, buffer *in, buffer *out) {
 }
 static struct iface api={process,command};
 static int32_t create(const void *uuid,int32_t session,int32_t io,handle *out) {
-    (void)uuid;(void)session;(void)io;
-    if (!out) return -22;
+    (void)session;(void)io;
+    if (!out) return -EINVAL;
+    *out=NULL;
+    if (!uuid || memcmp(uuid, fixture_uuid, sizeof fixture_uuid)) return -EINVAL;
     *out=calloc(1,sizeof(struct instance));
     if (!*out) return -12;
     **out=&api; return 0;

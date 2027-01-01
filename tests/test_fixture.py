@@ -35,6 +35,11 @@ class FixtureTest(unittest.TestCase):
             uuid = (c.c_ubyte * 16)()
             self.assertEqual(api.create(uuid, 0, 0, c.byref(handle)), 0)
             self.assertEqual(api.create(uuid, 0, 0, None), -22)
+            rejected = Handle()
+            wrong = (c.c_ubyte * 16)(1)
+            for invalid in (None, wrong):
+                self.assertEqual(api.create(invalid, 0, 0, c.byref(rejected)), -22)
+                self.assertFalse(rejected)
             try:
                 process = Process(c.cast(handle[0], c.POINTER(c.c_void_p))[0])
                 command = Command(c.cast(handle[0], c.POINTER(c.c_void_p))[1])
